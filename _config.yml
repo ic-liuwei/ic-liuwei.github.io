@@ -11,8 +11,8 @@ language: zh-CN
 timezone: Asia/Shanghai
 
 # URL
-url: https://ic-liuwei.github.io/silicon-notes
-root: /silicon-notes/
+url: https://ic-liuwei.github.io
+root: /
 permalink: :year/:month/:title/
 permalink_defaults:
 pretty_urls:
@@ -101,6 +101,6 @@ search:
 # Deployment
 deploy:
   type: git
-  repo: https://github.com/ic-liuwei/silicon-notes.git
-  branch: gh-pages
+  repo: git@github.com:ic-liuwei/ic-liuwei.github.io.git
+  branch: main
   message: 'publish: :year-:month-:day :hour::minute'
