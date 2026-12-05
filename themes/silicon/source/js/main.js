@@ -18,6 +18,10 @@
   }
 
   if (themeToggle) {
+    themeToggle.setAttribute(
+      'aria-label',
+      doc.documentElement.dataset.theme === 'dark' ? '切换浅色模式' : '切换深色模式'
+    );
     themeToggle.addEventListener('click', function () {
       setTheme(doc.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
     });
