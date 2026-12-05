@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="<%= config.language || 'zh-CN' %>" data-theme="light">
+<head>
+  <%- partial('partials/head') %>
+</head>
+<body class="<%= is_post() ? 'page-post' : '' %>">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <%- partial('partials/header') %>
+  <main id="main">
+    <%- body %>
+  </main>
+  <%- partial('partials/footer') %>
+  <%- partial('partials/search') %>
+  <script src="<%- url_for('/js/main.js') %>" defer></script>
+</body>
+</html>

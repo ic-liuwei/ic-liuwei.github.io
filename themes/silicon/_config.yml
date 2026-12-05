@@ -1,0 +1,27 @@
+# Navigation
+menu:
+  首页: /
+  归档: /archives/
+  分类: /categories/
+  标签: /tags/
+  关于: /about/
+
+# Sidebar profile
+profile:
+  name: Wei
+  role: 数字IC设计工程师
+  bio: 关注 RTL 设计、时序收敛、跨时钟域与低功耗。把踩过的坑写下来，让下一次流片更从容。
+  location: Shanghai, China
+
+# Hero section on the home page
+hero:
+  eyebrow: // DIGITAL IC DESIGN NOTES
+  title: 把电路写清楚，
+  title_accent: 把时序收敛住。
+  lead: 从 RTL 到 GDSII 的实践笔记：综合、时序、CDC、低功耗，以及那些只在硅片上才会说话的细节。
+  stack: RTL · STA · CDC · LOW POWER
+
+# Footer
+footer:
+  motto: Measure twice, tape out once.
+  since: 2026

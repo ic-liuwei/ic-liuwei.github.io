@@ -1,0 +1,16 @@
+<section class="wrap page-list">
+  <header class="list-header">
+    <p class="eyebrow"><span class="pulse"></span>// TAGS</p>
+    <h1>标签</h1>
+    <p class="list-desc">按标签索引全部笔记。</p>
+  </header>
+
+  <div class="tag-cloud">
+    <% site.tags.toArray().sort(function (a, b) { return b.length - a.length; }).forEach(function (tag) { %>
+    <a class="tag-pill" href="<%- url_for(tag.path) %>">
+      <span class="tag-name">#<%= tag.name %></span>
+      <span class="tag-count mono"><%= tag.length %></span>
+    </a>
+    <% }); %>
+  </div>
+</section>

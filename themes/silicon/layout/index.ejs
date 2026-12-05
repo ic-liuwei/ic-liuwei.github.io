@@ -1,0 +1,66 @@
+<section class="hero">
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="wrap hero-inner">
+    <p class="eyebrow"><span class="pulse"></span><%= theme.hero.eyebrow %></p>
+    <h1><%= theme.hero.title %><br><span class="accent"><%= theme.hero.title_accent %></span></h1>
+    <p class="lead"><%= theme.hero.lead %></p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="<%- url_for('/archives/') %>">浏览全部文章<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <button class="btn btn-ghost" type="button" data-search-open>搜索笔记 <kbd>/</kbd></button>
+    </div>
+    <div class="hero-stack">
+      <span class="stack-label">STACK</span>
+      <span><%= theme.hero.stack %></span>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="section-head">
+    <h2><span class="section-index">01</span> 最新文章</h2>
+    <span class="section-meta mono"><%= site.posts.length %> POSTS</span>
+  </div>
+
+  <div class="post-list">
+    <% page.posts.each(function (post, i) { %>
+    <article class="post-card">
+      <a class="post-number mono" href="<%- url_for(post.path) %>" tabindex="-1"><%= String(i + 1).padStart(2, '0') %></a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="<%= post.date.toISOString() %>"><%= date(post.date, 'YYYY-MM-DD') %></time>
+          <% if (post.categories && post.categories.length) { %><span class="meta-sep">/</span><% } %>
+          <% post.categories.each(function (cat) { %><a class="post-cat" href="<%- url_for(cat.path) %>"><%= cat.name %></a><% }); %>
+        </div>
+        <h3><a href="<%- url_for(post.path) %>"><%= post.title %></a></h3>
+        <p class="post-excerpt"><%= strip_html(post.excerpt || post.content).replace(/\s+/g, ' ').trim().substring(0, 150) %>…</p>
+        <% if (post.tags && post.tags.length) { %>
+        <div class="post-tags">
+          <% post.tags.each(function (tag) { %><a class="chip" href="<%- url_for(tag.path) %>">#<%= tag.name %></a><% }); %>
+        </div>
+        <% } %>
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    <% }); %>
+  </div>
+
+  <%- paginator({ prev_text: '← 上一页', next_text: '下一页 →' }) %>
+</section>
+
+<% var cats = site.categories.toArray().sort(function (a, b) { return b.length - a.length; }).slice(0, 6); %>
+<% if (cats.length) { %>
+<section class="wrap section section-topics">
+  <div class="section-head">
+    <h2><span class="section-index">02</span> 按主题阅读</h2>
+    <a class="section-link" href="<%- url_for('/categories/') %>">全部分类 →</a>
+  </div>
+  <div class="topic-grid">
+    <% cats.forEach(function (cat) { %>
+    <a class="topic-card" href="<%- url_for(cat.path) %>">
+      <span class="topic-name"><%= cat.name %></span>
+      <span class="topic-count mono"><%= cat.length %> 篇</span>
+    </a>
+    <% }); %>
+  </div>
+</section>
+<% } %>

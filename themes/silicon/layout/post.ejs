@@ -1,0 +1,54 @@
+<article class="post">
+  <header class="post-header wrap-narrow">
+    <a class="back-link" href="<%- url_for('/') %>">← 返回首页</a>
+    <div class="post-meta post-meta-lg">
+      <time datetime="<%= page.date.toISOString() %>"><%= date(page.date, 'YYYY-MM-DD') %></time>
+      <% if (page.categories && page.categories.length) { %><span class="meta-sep">/</span><% } %>
+      <% page.categories.each(function (cat) { %><a class="post-cat" href="<%- url_for(cat.path) %>"><%= cat.name %></a><% }); %>
+      <span class="meta-sep">/</span>
+      <span><% var chars = strip_html(page.content).replace(/\s+/g, '').length; %><%= Math.max(1, Math.ceil(chars / 400)) %> 分钟阅读</span>
+    </div>
+    <h1><%= page.title %></h1>
+    <% if (page.tags && page.tags.length) { %>
+    <div class="post-tags">
+      <% page.tags.each(function (tag) { %><a class="chip" href="<%- url_for(tag.path) %>">#<%= tag.name %></a><% }); %>
+    </div>
+    <% } %>
+  </header>
+
+  <% var tocHtml = toc(page.content, { list_number: false }); %>
+  <div class="post-layout wrap">
+    <div class="post-content">
+      <%- page.content %>
+
+      <div class="post-end">
+        <span class="mono">// end of note</span>
+        <div class="post-end-line"></div>
+      </div>
+
+      <nav class="post-nav" aria-label="文章导航">
+        <% if (page.prev) { %>
+        <a class="post-nav-item prev" href="<%- url_for(page.prev.path) %>">
+          <span class="post-nav-label">← 上一篇</span>
+          <span class="post-nav-title"><%= page.prev.title %></span>
+        </a>
+        <% } else { %><span></span><% } %>
+        <% if (page.next) { %>
+        <a class="post-nav-item next" href="<%- url_for(page.next.path) %>">
+          <span class="post-nav-label">下一篇 →</span>
+          <span class="post-nav-title"><%= page.next.title %></span>
+        </a>
+        <% } %>
+      </nav>
+    </div>
+
+    <% if (tocHtml) { %>
+    <aside class="post-toc">
+      <div class="toc-inner">
+        <p class="toc-title mono">CONTENTS</p>
+        <%- tocHtml %>
+      </div>
+    </aside>
+    <% } %>
+  </div>
+</article>

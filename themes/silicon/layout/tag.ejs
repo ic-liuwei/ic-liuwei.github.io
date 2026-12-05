@@ -1,0 +1,24 @@
+<section class="wrap page-list">
+  <header class="list-header">
+    <p class="eyebrow"><span class="pulse"></span>// TAG</p>
+    <h1>#<%= page.tag || page.title %></h1>
+    <p class="list-desc"><%= page.posts.length %> 篇笔记</p>
+  </header>
+
+  <div class="post-list">
+    <% page.posts.each(function (post, i) { %>
+    <article class="post-card">
+      <a class="post-number mono" href="<%- url_for(post.path) %>" tabindex="-1"><%= String(i + 1).padStart(2, '0') %></a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="<%= post.date.toISOString() %>"><%= date(post.date, 'YYYY-MM-DD') %></time>
+        </div>
+        <h3><a href="<%- url_for(post.path) %>"><%= post.title %></a></h3>
+        <p class="post-excerpt"><%= strip_html(post.excerpt || post.content).replace(/\s+/g, ' ').trim().substring(0, 130) %>…</p>
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    <% }); %>
+  </div>
+  <%- paginator({ prev_text: '← 上一页', next_text: '下一页 →' }) %>
+</section>

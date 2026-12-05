@@ -1,0 +1,20 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title><% if (is_home()) { %><%= config.title %> · <%= config.subtitle %><% } else if (page.title) { %><%= page.title %> · <%= config.title %><% } else { %><%= config.title %><% } %></title>
+<meta name="description" content="<%= page.description || (is_post() ? strip_html(page.excerpt || page.content).replace(/\s+/g, ' ').substring(0, 120) : config.description) %>">
+<% if (page.keywords) { %><meta name="keywords" content="<%= page.keywords %>"><% } else if (config.keywords) { %><meta name="keywords" content="<%= config.keywords %>"><% } %>
+<meta name="author" content="<%= config.author %>">
+<meta name="site-root" content="<%- url_for('/') %>">
+<link rel="canonical" href="<%- full_url_for(page.path || '/') %>">
+<link rel="icon" type="image/svg+xml" href="<%- url_for('/images/favicon.svg') %>">
+<link rel="stylesheet" href="<%- url_for('/css/style.css') %>">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>

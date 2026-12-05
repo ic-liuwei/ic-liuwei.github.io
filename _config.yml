@@ -1,0 +1,106 @@
+# Hexo Configuration
+## Docs: https://hexo.io/docs/configuration.html
+
+# Site
+title: Wei's Silicon Notes
+subtitle: 数字IC设计笔记
+description: 记录数字IC设计中的 RTL、时序收敛、跨时钟域与低功耗实践。
+keywords: IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL
+author: Wei
+language: zh-CN
+timezone: Asia/Shanghai
+
+# URL
+url: https://ic-liuwei.github.io/silicon-notes
+root: /silicon-notes/
+permalink: :year/:month/:title/
+permalink_defaults:
+pretty_urls:
+  trailing_index: false
+  trailing_html: false
+
+# Directory
+source_dir: source
+public_dir: public
+tag_dir: tags
+archive_dir: archives
+category_dir: categories
+code_dir: downloads/code
+i18n_dir: :lang
+skip_render:
+
+# Writing
+new_post_name: :title.md
+default_layout: post
+titlecase: false
+external_link:
+  enable: true
+  field: site
+  exclude:
+filename_case: 0
+render_drafts: false
+post_asset_folder: true
+relative_link: false
+future: true
+highlight:
+  enable: true
+  line_number: true
+  auto_detect: false
+  tab_replace: ''
+  wrap: true
+  hljs: false
+prismjs:
+  enable: false
+  preprocess: true
+  line_number: true
+  tab_replace: ''
+
+# Home page
+index_generator:
+  path: ''
+  per_page: 8
+  order_by: -date
+
+# Category & Tag
+default_category: 数字IC设计
+category_map:
+tag_map:
+
+# Metadata
+meta_generator: true
+
+# Date / Time format
+date_format: YYYY-MM-DD
+time_format: HH:mm
+updated_option: 'date'
+
+# Pagination
+per_page: 10
+pagination_dir: page
+
+# Include / Exclude
+include:
+exclude:
+ignore:
+
+# Extensions
+theme: silicon
+
+marked:
+  prependRoot: true
+  postAsset: true
+  gfm: true
+
+# Search
+search:
+  path: search.xml
+  field: post
+  content: true
+  format: html
+
+# Deployment
+deploy:
+  type: git
+  repo: https://github.com/ic-liuwei/silicon-notes.git
+  branch: gh-pages
+  message: 'publish: :year-:month-:day :hour::minute'

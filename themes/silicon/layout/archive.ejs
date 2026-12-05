@@ -1,0 +1,23 @@
+<section class="wrap page-list">
+  <header class="list-header">
+    <p class="eyebrow"><span class="pulse"></span>// ARCHIVE</p>
+    <h1>归档</h1>
+    <p class="list-desc">共 <%= site.posts.length %> 篇笔记，按时间倒序排列。</p>
+  </header>
+
+  <div class="archive">
+    <% var lastYear = null; page.posts.each(function (post) { var y = post.date.year(); %>
+      <% if (y !== lastYear) { lastYear = y; %>
+      <div class="archive-year">
+        <span class="archive-year-num mono"><%= y %></span>
+        <span class="archive-year-line"></span>
+      </div>
+      <% } %>
+      <a class="archive-row" href="<%- url_for(post.path) %>">
+        <time class="mono" datetime="<%= post.date.toISOString() %>"><%= date(post.date, 'MM-DD') %></time>
+        <span class="archive-title"><%= post.title %></span>
+        <span class="archive-cat"><% if (post.categories && post.categories.length) { %><%= post.categories.first().name %><% } %></span>
+      </a>
+    <% }); %>
+  </div>
+</section>

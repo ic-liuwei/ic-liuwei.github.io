@@ -1,0 +1,17 @@
+<section class="wrap page-list">
+  <header class="list-header">
+    <p class="eyebrow"><span class="pulse"></span>// CATEGORIES</p>
+    <h1>分类</h1>
+    <p class="list-desc">按主题组织的笔记集合。</p>
+  </header>
+
+  <div class="category-list">
+    <% site.categories.toArray().sort(function (a, b) { return b.length - a.length; }).forEach(function (cat) { %>
+    <a class="category-row" href="<%- url_for(cat.path) %>">
+      <span class="category-name"><%= cat.name %></span>
+      <span class="category-count mono"><%= cat.length %> 篇</span>
+      <span class="category-arrow" aria-hidden="true">→</span>
+    </a>
+    <% }); %>
+  </div>
+</section>
