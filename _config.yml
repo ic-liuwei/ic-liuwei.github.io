@@ -103,4 +103,5 @@ deploy:
   type: git
   repo: git@github.com:ic-liuwei/ic-liuwei.github.io.git
   branch: main
+  ignore_hidden: false
   message: 'publish: :year-:month-:day :hour::minute'
