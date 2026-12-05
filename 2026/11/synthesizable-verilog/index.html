@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>可综合Verilog的十条规则 · Wei&#39;s Silicon Notes</title>
+<meta name="description" content="综合器不会读心术。整理十条能写进团队规范的 RTL 规则，避免 latch、仿真综合不一致和不可测逻辑。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/2026/11/synthesizable-verilog/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="page-post">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <article class="post">
+  <header class="post-header wrap-narrow">
+    <a class="back-link" href="/">← 返回首页</a>
+    <div class="post-meta post-meta-lg">
+      <time datetime="2026-11-08T02:15:00.000Z">2026-11-08</time>
+      <span class="meta-sep">/</span>
+      <a class="post-cat" href="/categories/RTL%E8%AE%BE%E8%AE%A1/">RTL设计</a>
+      <span class="meta-sep">/</span>
+      <span>9 分钟阅读</span>
+    </div>
+    <h1>可综合Verilog的十条规则</h1>
+    
+    <div class="post-tags">
+      <a class="chip" href="/tags/%E7%BB%BC%E5%90%88/">#综合</a><a class="chip" href="/tags/Verilog/">#Verilog</a><a class="chip" href="/tags/SystemVerilog/">#SystemVerilog</a><a class="chip" href="/tags/%E7%BC%96%E7%A0%81%E8%A7%84%E8%8C%83/">#编码规范</a>
+    </div>
+    
+  </header>
+
+  
+  <div class="post-layout wrap">
+    <div class="post-content">
+      <p>“仿真过了”不等于“电路对”。综合器只认 RTL 的语义，不认你的意图；仿真器则可能宽容地接受很多不可综合、不可收敛的写法。两者之间的缝隙，就是 bug 的温床。</p>
+<p>这篇笔记整理十条我在实际项目里反复强调的规则，每条都给出正反例。</p>
+<span id="more"></span>
+
+<h2 id="规则一：组合逻辑用-always-comb-always-，并写全默认值"><a href="#规则一：组合逻辑用-always-comb-always-，并写全默认值" class="headerlink" title="规则一：组合逻辑用 always_comb &#x2F; always @*，并写全默认值"></a>规则一：组合逻辑用 <code>always_comb</code> &#x2F; <code>always @*</code>，并写全默认值</h2><p>组合逻辑必须覆盖所有输入分支，否则综合器会推断出锁存器（latch）。</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br></pre></td><td class="code"><pre><span class="line">// ❌ 有 latch：sel 为 2 时 y 未赋值</span><br><span class="line">always @(*) begin</span><br><span class="line">  case (sel)</span><br><span class="line">    2&#x27;d0: y = a;</span><br><span class="line">    2&#x27;d1: y = b;</span><br><span class="line">  endcase</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 先给默认值，再覆盖</span><br><span class="line">always_comb begin</span><br><span class="line">  y = &#x27;0;</span><br><span class="line">  case (sel)</span><br><span class="line">    2&#x27;d0: y = a;</span><br><span class="line">    2&#x27;d1: y = b;</span><br><span class="line">    default: y = &#x27;0;</span><br><span class="line">  endcase</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>SystemVerilog 的 <code>always_comb</code> 会由工具检查敏感列表和 latch 推断，比 <code>always @*</code> 更安全。</p>
+<h2 id="规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值"><a href="#规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值" class="headerlink" title="规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值"></a>规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">// ✅ 时序：非阻塞</span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  q1 &lt;= d;</span><br><span class="line">  q2 &lt;= q1;      // 两级寄存器，符合预期</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 组合：阻塞</span><br><span class="line">always_comb begin</span><br><span class="line">  sum = a + b;</span><br><span class="line">  y   = sum &amp; mask;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>在同一个 <code>always</code> 块里混用两种赋值，是仿真&#x2F;综合不一致的经典来源。规则很简单：<strong>看到时钟就用 <code>&lt;=</code>，没有时钟就用 <code>=</code></strong>。</p>
+<h2 id="规则三：一个-always-块只描述一个寄存器"><a href="#规则三：一个-always-块只描述一个寄存器" class="headerlink" title="规则三：一个 always 块只描述一个寄存器"></a>规则三：一个 <code>always</code> 块只描述一个寄存器</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br></pre></td><td class="code"><pre><span class="line">// ❌ 多个寄存器混在一起，复位和使能条件容易错位</span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  if (en)      a &lt;= a + 1;</span><br><span class="line">  if (clear)   b &lt;= &#x27;0;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 分开描述，意图清晰</span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  if (en) a &lt;= a + 1;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  if (clear) b &lt;= &#x27;0;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>这不是语法要求，而是可读性和可维护性要求。一个块里塞太多逻辑，review 时几乎无法确认优先级。</p>
+<h2 id="规则四：不要用-initial、-delay、force-描述硬件"><a href="#规则四：不要用-initial、-delay、force-描述硬件" class="headerlink" title="规则四：不要用 initial、#delay、force 描述硬件"></a>规则四：不要用 <code>initial</code>、<code>#delay</code>、<code>force</code> 描述硬件</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br></pre></td><td class="code"><pre><span class="line">// ❌ 只对仿真有意义，综合器会忽略或报错</span><br><span class="line">initial begin</span><br><span class="line">  state = IDLE;</span><br><span class="line">  #10 state = RUN;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 用复位初始化</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) state &lt;= IDLE;</span><br><span class="line">  else        state &lt;= state_nxt;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p><code>initial</code> 在 FPGA 上有时可用于寄存器初值，但在 ASIC 流程里不应依赖。延迟语句属于测试平台，不属于 RTL。</p>
+<h2 id="规则五：时钟和复位不要经过组合逻辑"><a href="#规则五：时钟和复位不要经过组合逻辑" class="headerlink" title="规则五：时钟和复位不要经过组合逻辑"></a>规则五：时钟和复位不要经过组合逻辑</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line">// ❌ 门控时钟用普通与门，会产生毛刺</span><br><span class="line">assign gclk = clk &amp; enable;</span><br><span class="line"></span><br><span class="line">// ✅ 使用工艺库的集成时钟门控单元（ICG）</span><br><span class="line">CLKGATETST_X1 u_icg (</span><br><span class="line">  .CK  (clk),</span><br><span class="line">  .E   (enable),</span><br><span class="line">  .SE  (scan_en),</span><br><span class="line">  .GCK (gclk)</span><br><span class="line">);</span><br></pre></td></tr></table></figure>
+
+<p>同理，复位信号也不要用 LUT 拼出来。时钟&#x2F;复位网络需要专门的缓冲、平衡和保护，综合与后端都会特殊处理。</p>
+<h2 id="规则六：跨时钟域信号必须显式同步"><a href="#规则六：跨时钟域信号必须显式同步" class="headerlink" title="规则六：跨时钟域信号必须显式同步"></a>规则六：跨时钟域信号必须显式同步</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line">// ❌ 直接使用异步信号</span><br><span class="line">assign start = ext_start;</span><br><span class="line"></span><br><span class="line">// ✅ 两级同步（仅适用于单比特电平）</span><br><span class="line">(* ASYNC_REG = &quot;TRUE&quot; *) logic [1:0] start_sync;</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) start_sync &lt;= &#x27;0;</span><br><span class="line">  else        start_sync &lt;= &#123;start_sync[0], ext_start&#125;;</span><br><span class="line">end</span><br><span class="line">assign start = start_sync[1];</span><br></pre></td></tr></table></figure>
+
+<p>多比特数据不能逐位同步。用握手、异步 FIFO 或 MUX 同步，具体见<a href="/2026/11/clock-domain-crossing/">跨时钟域设计</a>。</p>
+<h2 id="规则七：位宽要显式，避免隐式截断和扩展"><a href="#规则七：位宽要显式，避免隐式截断和扩展" class="headerlink" title="规则七：位宽要显式，避免隐式截断和扩展"></a>规则七：位宽要显式，避免隐式截断和扩展</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">logic [7:0]  a;</span><br><span class="line">logic [15:0] b;</span><br><span class="line">logic [15:0] y;</span><br><span class="line"></span><br><span class="line">// ❌ 先按 8 位运算再扩展，可能丢进位</span><br><span class="line">assign y = a + 8&#x27;d1;</span><br><span class="line"></span><br><span class="line">// ✅ 先扩展再运算</span><br><span class="line">assign y = &#123;8&#x27;d0, a&#125; + 16&#x27;d1;</span><br></pre></td></tr></table></figure>
+
+<p>常见坑：</p>
+<ul>
+<li>比较两个不同位宽的信号，短的一侧被零扩展或有符号扩展</li>
+<li>移位量超过位宽，行为依赖工具</li>
+<li>有符号&#x2F;无符号混用，比较结果与预期相反</li>
+</ul>
+<p>建议在模块端口和内部关键信号上全部写定位宽，并开启 lint 的位宽检查。</p>
+<h2 id="规则八：状态机三段式，状态编码显式"><a href="#规则八：状态机三段式，状态编码显式" class="headerlink" title="规则八：状态机三段式，状态编码显式"></a>规则八：状态机三段式，状态编码显式</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br></pre></td><td class="code"><pre><span class="line">typedef enum logic [1:0] &#123;</span><br><span class="line">  IDLE  = 2&#x27;b00,</span><br><span class="line">  FETCH = 2&#x27;b01,</span><br><span class="line">  EXEC  = 2&#x27;b10,</span><br><span class="line">  DONE  = 2&#x27;b11</span><br><span class="line">&#125; state_t;</span><br><span class="line"></span><br><span class="line">state_t state, state_nxt;</span><br><span class="line"></span><br><span class="line">// 1) 状态寄存器</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) state &lt;= IDLE;</span><br><span class="line">  else        state &lt;= state_nxt;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// 2) 次态组合逻辑</span><br><span class="line">always_comb begin</span><br><span class="line">  state_nxt = state;</span><br><span class="line">  case (state)</span><br><span class="line">    IDLE:  if (start) state_nxt = FETCH;</span><br><span class="line">    FETCH: state_nxt = EXEC;</span><br><span class="line">    EXEC:  state_nxt = DONE;</span><br><span class="line">    DONE:  state_nxt = IDLE;</span><br><span class="line">    default: state_nxt = IDLE;</span><br><span class="line">  endcase</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// 3) 输出逻辑（Moore 输出只依赖 state）</span><br><span class="line">assign busy = (state != IDLE);</span><br></pre></td></tr></table></figure>
+
+<p>三段式的好处：状态转移和输出解耦，便于加断言、做形式验证和后期修改。<code>default</code> 分支不能省，否则综合器可能推断出非法状态的行为。</p>
+<h2 id="规则九：参数化，但不要过度参数化"><a href="#规则九：参数化，但不要过度参数化" class="headerlink" title="规则九：参数化，但不要过度参数化"></a>规则九：参数化，但不要过度参数化</h2><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br></pre></td><td class="code"><pre><span class="line">module fifo #(</span><br><span class="line">  parameter int WIDTH = 32,</span><br><span class="line">  parameter int DEPTH = 16,</span><br><span class="line">  parameter int AW    = $clog2(DEPTH)</span><br><span class="line">) (</span><br><span class="line">  input  logic             clk,</span><br><span class="line">  input  logic             rst_n,</span><br><span class="line">  // ...</span><br><span class="line">);</span><br></pre></td></tr></table></figure>
+
+<p>参数化的边界：</p>
+<ul>
+<li>位宽、深度、地址宽度适合参数化</li>
+<li>结构性差异（单口&#x2F;双口、同步&#x2F;异步）不适合用一堆 <code>generate if</code> 塞进一个模块</li>
+<li>参数之间的一致性要在 elaboration 阶段用 <code>$error</code> &#x2F; assertion 检查</li>
+</ul>
+<h2 id="规则十：为验证和-DFT-留接口"><a href="#规则十：为验证和-DFT-留接口" class="headerlink" title="规则十：为验证和 DFT 留接口"></a>规则十：为验证和 DFT 留接口</h2><p>可综合不等于可验证、可测试。好的 RTL 会主动提供：</p>
+<ul>
+<li>关键状态的断言接口（<code>assert property</code>）</li>
+<li>统一的错误&#x2F;中断上报</li>
+<li>扫描使能、测试模式端口</li>
+<li>可观测的计数器与状态寄存器</li>
+</ul>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">// 综合时保留，便于波形调试</span><br><span class="line">(* mark_debug = &quot;true&quot; *) logic [7:0] dbg_state;</span><br></pre></td></tr></table></figure>
+
+<h2 id="附：提交前自查"><a href="#附：提交前自查" class="headerlink" title="附：提交前自查"></a>附：提交前自查</h2><ul>
+<li><input disabled="" type="checkbox"> lint 零 error，warning 逐条确认</li>
+<li><input disabled="" type="checkbox"> 没有 latch，没有组合环</li>
+<li><input disabled="" type="checkbox"> 所有时序逻辑使用非阻塞赋值</li>
+<li><input disabled="" type="checkbox"> 时钟&#x2F;复位未经过组合逻辑</li>
+<li><input disabled="" type="checkbox"> 跨时钟域路径全部同步并有约束</li>
+<li><input disabled="" type="checkbox"> 位宽、符号、移位量检查通过</li>
+<li><input disabled="" type="checkbox"> 状态机有 default 和非法状态处理</li>
+<li><input disabled="" type="checkbox"> 复位值和复位释放顺序符合规格</li>
+<li><input disabled="" type="checkbox"> 综合后 WNS&#x2F;TNS 在预算内，无意外 critical path</li>
+</ul>
+<p>这些规则并不高深，难的是在进度压力下仍然坚持。RTL 是整条流程的源头，源头上的每一次妥协，后面都要用成倍的时间偿还。</p>
+
+
+      <div class="post-end">
+        <span class="mono">// end of note</span>
+        <div class="post-end-line"></div>
+      </div>
+
+      <nav class="post-nav" aria-label="文章导航">
+        
+        <a class="post-nav-item prev" href="/2026/11/clock-domain-crossing/">
+          <span class="post-nav-label">← 上一篇</span>
+          <span class="post-nav-title">跨时钟域（CDC）设计：同步器、握手与异步FIFO</span>
+        </a>
+        
+        
+        <a class="post-nav-item next" href="/2026/10/low-power-design/">
+          <span class="post-nav-label">下一篇 →</span>
+          <span class="post-nav-title">数字低功耗设计：时钟门控、电源域与UPF</span>
+        </a>
+        
+      </nav>
+    </div>
+
+    
+    <aside class="post-toc">
+      <div class="toc-inner">
+        <p class="toc-title mono">CONTENTS</p>
+        <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E4%B8%80%EF%BC%9A%E7%BB%84%E5%90%88%E9%80%BB%E8%BE%91%E7%94%A8-always-comb-always-%EF%BC%8C%E5%B9%B6%E5%86%99%E5%85%A8%E9%BB%98%E8%AE%A4%E5%80%BC"><span class="toc-text">规则一：组合逻辑用 always_comb &#x2F; always @*，并写全默认值</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E4%BA%8C%EF%BC%9A%E6%97%B6%E5%BA%8F%E9%80%BB%E8%BE%91%E7%94%A8%E9%9D%9E%E9%98%BB%E5%A1%9E%E8%B5%8B%E5%80%BC%EF%BC%8C%E7%BB%84%E5%90%88%E9%80%BB%E8%BE%91%E7%94%A8%E9%98%BB%E5%A1%9E%E8%B5%8B%E5%80%BC"><span class="toc-text">规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E4%B8%89%EF%BC%9A%E4%B8%80%E4%B8%AA-always-%E5%9D%97%E5%8F%AA%E6%8F%8F%E8%BF%B0%E4%B8%80%E4%B8%AA%E5%AF%84%E5%AD%98%E5%99%A8"><span class="toc-text">规则三：一个 always 块只描述一个寄存器</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E5%9B%9B%EF%BC%9A%E4%B8%8D%E8%A6%81%E7%94%A8-initial%E3%80%81-delay%E3%80%81force-%E6%8F%8F%E8%BF%B0%E7%A1%AC%E4%BB%B6"><span class="toc-text">规则四：不要用 initial、#delay、force 描述硬件</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E4%BA%94%EF%BC%9A%E6%97%B6%E9%92%9F%E5%92%8C%E5%A4%8D%E4%BD%8D%E4%B8%8D%E8%A6%81%E7%BB%8F%E8%BF%87%E7%BB%84%E5%90%88%E9%80%BB%E8%BE%91"><span class="toc-text">规则五：时钟和复位不要经过组合逻辑</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E5%85%AD%EF%BC%9A%E8%B7%A8%E6%97%B6%E9%92%9F%E5%9F%9F%E4%BF%A1%E5%8F%B7%E5%BF%85%E9%A1%BB%E6%98%BE%E5%BC%8F%E5%90%8C%E6%AD%A5"><span class="toc-text">规则六：跨时钟域信号必须显式同步</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E4%B8%83%EF%BC%9A%E4%BD%8D%E5%AE%BD%E8%A6%81%E6%98%BE%E5%BC%8F%EF%BC%8C%E9%81%BF%E5%85%8D%E9%9A%90%E5%BC%8F%E6%88%AA%E6%96%AD%E5%92%8C%E6%89%A9%E5%B1%95"><span class="toc-text">规则七：位宽要显式，避免隐式截断和扩展</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E5%85%AB%EF%BC%9A%E7%8A%B6%E6%80%81%E6%9C%BA%E4%B8%89%E6%AE%B5%E5%BC%8F%EF%BC%8C%E7%8A%B6%E6%80%81%E7%BC%96%E7%A0%81%E6%98%BE%E5%BC%8F"><span class="toc-text">规则八：状态机三段式，状态编码显式</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E4%B9%9D%EF%BC%9A%E5%8F%82%E6%95%B0%E5%8C%96%EF%BC%8C%E4%BD%86%E4%B8%8D%E8%A6%81%E8%BF%87%E5%BA%A6%E5%8F%82%E6%95%B0%E5%8C%96"><span class="toc-text">规则九：参数化，但不要过度参数化</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%84%E5%88%99%E5%8D%81%EF%BC%9A%E4%B8%BA%E9%AA%8C%E8%AF%81%E5%92%8C-DFT-%E7%95%99%E6%8E%A5%E5%8F%A3"><span class="toc-text">规则十：为验证和 DFT 留接口</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E9%99%84%EF%BC%9A%E6%8F%90%E4%BA%A4%E5%89%8D%E8%87%AA%E6%9F%A5"><span class="toc-text">附：提交前自查</span></a></li></ol>
+      </div>
+    </aside>
+    
+  </div>
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

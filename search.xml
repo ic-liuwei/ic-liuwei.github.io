@@ -1,0 +1,841 @@
+<?xml version="1.0" encoding="utf-8"?>
+<search>
+  <entry>
+    <title>数字IC设计全流程：从RTL到GDSII</title>
+    <url>/2026/12/digital-ic-flow/</url>
+    <content><![CDATA[<p>一行 <code>assign y = a &amp; b;</code> 到最终送去 foundry 的 GDSII，中间隔着一整条工具链和几十份报告。刚入行时最容易犯的错，是把流程当成“按顺序点工具”；真正决定项目成败的，是每个阶段<strong>输入是否干净、输出是否可验证</strong>。</p>
+<p>这篇笔记把数字 IC 的主干流程串成一张地图，重点说明每个阶段在做什么、交付什么、以及哪些问题会拖到后面才爆炸。</p>
+<span id="more"></span>
+
+<h2 id="一张流程图"><a href="#一张流程图" class="headerlink" title="一张流程图"></a>一张流程图</h2><figure class="highlight text"><table><tr><td class="code"><pre><span class="line">Spec / 架构</span><br><span class="line">   │  ├── 微架构、时钟方案、复位方案、功耗目标</span><br><span class="line">   ▼</span><br><span class="line">RTL 设计 ──► Lint / CDC / 形式检查</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">功能验证（UVM / 仿真 / 覆盖率）</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">逻辑综合（RTL → 门级网表 + SDC）</span><br><span class="line">   │</span><br><span class="line">   ├──► DFT 插入（scan / MBIST / boundary scan）</span><br><span class="line">   ▼</span><br><span class="line">布局布线（PnR：floorplan → placement → CTS → routing）</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">签核（STA / 功耗 / IR-drop / DRC / LVS / ERC）</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">GDSII → Tapeout</span><br></pre></td></tr></table></figure>
+
+<p>流程看起来是线性的，实际是<strong>带反馈的迭代</strong>：后端发现时序收敛不了，可能要回到 RTL 改流水线；功耗超标，可能要回到架构改时钟域；CDC 报出问题，可能要重画握手。</p>
+<h2 id="一、前端：把“想法”变成可综合的-RTL"><a href="#一、前端：把“想法”变成可综合的-RTL" class="headerlink" title="一、前端：把“想法”变成可综合的 RTL"></a>一、前端：把“想法”变成可综合的 RTL</h2><h3 id="1-规格与微架构"><a href="#1-规格与微架构" class="headerlink" title="1. 规格与微架构"></a>1. 规格与微架构</h3><p>这一阶段的产出不是代码，而是几份决定后面所有工作的文档：</p>
+<ul>
+<li><strong>功能规格</strong>：模块边界、寄存器映射、协议行为、异常处理</li>
+<li><strong>微架构</strong>：流水线级数、数据通路位宽、存储层次、仲裁策略</li>
+<li><strong>时钟与复位方案</strong>：时钟源、分频&#x2F;倍频、同步&#x2F;异步复位、复位释放顺序</li>
+<li><strong>功耗目标</strong>：典型&#x2F;峰值功耗、低功耗模式、DVFS 档位</li>
+<li><strong>DFT 策略</strong>：扫描链数量、测试时钟、MBIST 覆盖范围</li>
+</ul>
+<blockquote>
+<p>经验：架构阶段省下的每一页文档，都会在后端以十次 ECO 的形式还回来。</p>
+</blockquote>
+<h3 id="2-RTL-编码"><a href="#2-RTL-编码" class="headerlink" title="2. RTL 编码"></a>2. RTL 编码</h3><p>用 Verilog &#x2F; SystemVerilog 描述寄存器传输级行为。这个阶段的关键不是“能仿真出正确结果”，而是<strong>同时满足可综合、可测、可收敛</strong>：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 一个带 valid/ready 背压的简单流水寄存器</span><br><span class="line">module pipe_reg #(</span><br><span class="line">  parameter int W = 32</span><br><span class="line">) (</span><br><span class="line">  input  logic         clk,</span><br><span class="line">  input  logic         rst_n,</span><br><span class="line">  input  logic         in_valid,</span><br><span class="line">  output logic         in_ready,</span><br><span class="line">  input  logic [W-1:0] in_data,</span><br><span class="line">  output logic         out_valid,</span><br><span class="line">  input  logic         out_ready,</span><br><span class="line">  output logic [W-1:0] out_data</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  logic [W-1:0] data_q;</span><br><span class="line">  logic         valid_q;</span><br><span class="line"></span><br><span class="line">  assign in_ready  = ~valid_q | out_ready;</span><br><span class="line">  assign out_valid = valid_q;</span><br><span class="line">  assign out_data  = data_q;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">    if (!rst_n) begin</span><br><span class="line">      data_q  &lt;= &#x27;0;</span><br><span class="line">      valid_q &lt;= 1&#x27;b0;</span><br><span class="line">    end else if (in_ready) begin</span><br><span class="line">      data_q  &lt;= in_data;</span><br><span class="line">      valid_q &lt;= in_valid;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<h3 id="3-静态检查"><a href="#3-静态检查" class="headerlink" title="3. 静态检查"></a>3. 静态检查</h3><p>在跑长仿真之前，先把机器能查的问题查掉：</p>
+<table>
+<thead>
+<tr>
+<th>检查</th>
+<th>关注点</th>
+<th>典型问题</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lint</td>
+<td>编码规范、位宽、未驱动信号</td>
+<td>隐式位宽截断、组合环、未初始化寄存器</td>
+</tr>
+<tr>
+<td>CDC</td>
+<td>跨时钟域路径</td>
+<td>缺少同步器、多比特总线直接跨域</td>
+</tr>
+<tr>
+<td>RDC</td>
+<td>复位域交叉</td>
+<td>异步复位释放不同步</td>
+</tr>
+<tr>
+<td>形式验证</td>
+<td>断言、等价性</td>
+<td>状态机不可达、接口协议违例</td>
+</tr>
+</tbody></table>
+<h3 id="4-功能验证"><a href="#4-功能验证" class="headerlink" title="4. 功能验证"></a>4. 功能验证</h3><p>用 UVM、定向测试、随机约束和覆盖率把设计逼到角落。验证不是“跑通就行”，而是回答三个问题：</p>
+<ol>
+<li>我测了什么？（功能覆盖率）</li>
+<li>我漏了什么？（代码覆盖率、断言覆盖）</li>
+<li>出错了能不能定位？（检查器、波形、日志）</li>
+</ol>
+<h2 id="二、综合：RTL-变成门"><a href="#二、综合：RTL-变成门" class="headerlink" title="二、综合：RTL 变成门"></a>二、综合：RTL 变成门</h2><p>综合工具（Design Compiler、Genus、Yosys 等）做三件事：<strong>翻译、优化、映射</strong>。</p>
+<ul>
+<li>读入 RTL、标准单元库、记忆体宏和时序约束</li>
+<li>在满足时序&#x2F;面积&#x2F;功耗约束的前提下做逻辑优化</li>
+<li>输出门级网表、SDC、面积与功耗报告</li>
+</ul>
+<p>综合阶段最容易被忽略的是<strong>约束质量</strong>。约束写错，工具会“成功地”优化出一个错误的设计：</p>
+<figure class="highlight tcl"><table><tr><td class="code"><pre><span class="line">create_clock -name clk_core -period <span class="number">2.0</span> [get_ports clk]</span><br><span class="line">set_clock_uncertainty <span class="number">0.15</span> [get_clocks clk_core]</span><br><span class="line">set_input_delay  -<span class="keyword">clock</span> clk_core <span class="number">0.8</span> [remove_from_collection [all_inputs] [get_ports clk]]</span><br><span class="line">set_output_delay -<span class="keyword">clock</span> clk_core <span class="number">0.8</span> [all_outputs]</span><br><span class="line">set_driving_cell -lib_cell BUFFD2BWP16P90 [remove_from_collection [all_inputs] [get_ports clk]]</span><br><span class="line">set_load <span class="number">0.05</span> [all_outputs]</span><br></pre></td></tr></table></figure>
+
+<p>综合后的第一份时序报告（通常看 WNS&#x2F;TNS）就是架构决策的“体检单”。如果组合逻辑深度明显超标，继续往下推只会让后端更痛苦。</p>
+<h2 id="三、DFT：让芯片可被测试"><a href="#三、DFT：让芯片可被测试" class="headerlink" title="三、DFT：让芯片可被测试"></a>三、DFT：让芯片可被测试</h2><p>流片回来发现芯片焊在板子上无法测试，是灾难性的。DFT 要在 PnR 之前把可测性结构插进去：</p>
+<ul>
+<li><strong>Scan chain</strong>：把普通触发器串成移位寄存器，用 ATPG 生成测试向量</li>
+<li><strong>MBIST</strong>：为 SRAM &#x2F; ROM 内置自测试电路</li>
+<li><strong>Boundary scan (JTAG)</strong>：板级互连测试</li>
+<li><strong>OCC</strong>：片上时钟控制器，让 at-speed 测试成为可能</li>
+</ul>
+<p>DFT 会带来面积、时序和布线的额外开销，因此<strong>越早规划越好</strong>。测试覆盖率、测试时间和测试功耗是三个需要同时权衡的指标。</p>
+<h2 id="四、后端：从门到版图"><a href="#四、后端：从门到版图" class="headerlink" title="四、后端：从门到版图"></a>四、后端：从门到版图</h2><p>PnR 的主干步骤：</p>
+<ol>
+<li><strong>Floorplan</strong>：摆放宏单元、IO、电源网格，确定 die&#x2F;core 尺寸</li>
+<li><strong>Placement</strong>：标准单元布局，同时做预 CTS 时序优化</li>
+<li><strong>CTS</strong>：构建时钟树，控制 skew、latency 和功耗</li>
+<li><strong>Routing</strong>：全局与详细布线，处理 DRC、串扰和天线效应</li>
+<li><strong>Post-route 优化</strong>：用真实寄生参数修时序、修 DRV</li>
+</ol>
+<p>后端最怕的不是“有问题”，而是“问题发现得太晚”。一份干净的 SDC、合理的时钟结构和健康的 congestion，能让 PnR 从两周变成三天。</p>
+<h2 id="五、签核：用证据说话"><a href="#五、签核：用证据说话" class="headerlink" title="五、签核：用证据说话"></a>五、签核：用证据说话</h2><p>签核阶段的每份报告都是一个“放行条件”：</p>
+<table>
+<thead>
+<tr>
+<th>签核项</th>
+<th>检查内容</th>
+<th>典型门槛</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>STA</td>
+<td>setup &#x2F; hold &#x2F; 时钟 &#x2F; IO 时序</td>
+<td>全 corner 下 WNS ≥ 0，hold 无违例</td>
+</tr>
+<tr>
+<td>功耗</td>
+<td>动态、漏电、峰值电流</td>
+<td>满足预算，无 EM&#x2F;IR 热点</td>
+</tr>
+<tr>
+<td>IR-drop</td>
+<td>电源网络压降</td>
+<td>静态&#x2F;动态压降在阈值内</td>
+</tr>
+<tr>
+<td>DRC &#x2F; LVS</td>
+<td>版图规则与网表一致性</td>
+<td>零违例</td>
+</tr>
+<tr>
+<td>ERC</td>
+<td>电气规则（ESD、latch-up）</td>
+<td>零违例</td>
+</tr>
+<tr>
+<td>形式等价</td>
+<td>RTL 与网表功能一致</td>
+<td>等价通过</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>签核不是“工具说 OK”，而是“我知道每个 corner、每种模式都被覆盖了”。模式漏一个，硅片上就可能多一个“仅在高低温下复现”的 bug。</p>
+</blockquote>
+<h2 id="常见返工点"><a href="#常见返工点" class="headerlink" title="常见返工点"></a>常见返工点</h2><ul>
+<li><strong>时钟方案没定清楚</strong>：后端才发现需要额外的时钟域或分频，CDC 全部重做</li>
+<li><strong>复位策略混乱</strong>：异步复位同步释放没做好，出现复位恢复&#x2F;移除违例</li>
+<li><strong>约束与设计不同步</strong>：RTL 改了接口，SDC 没更新，综合结果不可信</li>
+<li><strong>DFT 太晚介入</strong>：扫描链插入后时序崩了，只能临时降频</li>
+<li><strong>功耗预算没有分解到模块</strong>：到最后只能靠降频救场</li>
+</ul>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2><p>数字 IC 流程的本质，是<strong>用一系列可验证的中间产物，逐步降低不确定性</strong>：</p>
+<ul>
+<li>RTL 阶段降低“功能不确定性”</li>
+<li>综合阶段降低“可实现性不确定性”</li>
+<li>后端阶段降低“物理与时序不确定性”</li>
+<li>签核阶段降低“流片风险”</li>
+</ul>
+<p>每个阶段都应该能回答：我的输入是什么？输出给谁？失败模式是什么？把这三个问题写进 checklist，比记住工具菜单更有用。</p>
+]]></content>
+      <categories>
+        <category>数字IC设计</category>
+      </categories>
+      <tags>
+        <tag>RTL</tag>
+        <tag>综合</tag>
+        <tag>PnR</tag>
+        <tag>签核</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>跨时钟域（CDC）设计：同步器、握手与异步FIFO</title>
+    <url>/2026/11/clock-domain-crossing/</url>
+    <content><![CDATA[<p>只要设计里有两个不同源的时钟，就一定有跨时钟域路径。CDC 问题的可怕之处在于：<strong>仿真大概率是对的，硅片上偶尔是错的</strong>。而“偶尔”意味着复现困难、定位昂贵。</p>
+<p>这篇笔记整理 CDC 的成因、常用结构和约束方法，重点放在能直接落地的 RTL 模板。</p>
+<span id="more"></span>
+
+<h2 id="亚稳态：不是“没同步好”，而是物理规律"><a href="#亚稳态：不是“没同步好”，而是物理规律" class="headerlink" title="亚稳态：不是“没同步好”，而是物理规律"></a>亚稳态：不是“没同步好”，而是物理规律</h2><p>当触发器的 D 端在时钟沿附近的建立&#x2F;保持窗口内发生变化，输出可能进入一个既非 0 也非 1 的中间电平，并在一段时间后随机稳定到某一侧。这就是<strong>亚稳态（metastability）</strong>。</p>
+<p>关键结论：</p>
+<ul>
+<li>亚稳态<strong>无法被完全消除</strong>，只能把它的平均无故障时间（MTBF）提高到可接受的水平</li>
+<li>两级同步器能把 MTBF 从“几年一次”提升到“几千年一次”</li>
+<li>同步器只保证<strong>稳定</strong>，不保证<strong>数据不丢</strong>；多比特数据还会遇到<strong>一致性</strong>问题</li>
+</ul>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">异步输入 ──► [FF1] ──► [FF2] ──► 同步后的信号</span><br><span class="line">              ▲        ▲</span><br><span class="line">             clk      clk        （同一目的时钟域）</span><br></pre></td></tr></table></figure>
+
+<h2 id="单比特电平同步器"><a href="#单比特电平同步器" class="headerlink" title="单比特电平同步器"></a>单比特电平同步器</h2><p>最基础的结构是两级（或三级）触发器串联：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module cdc_sync #(</span><br><span class="line">  parameter int STAGES = 2</span><br><span class="line">) (</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  input  logic d_async,</span><br><span class="line">  output logic q_sync</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [STAGES-1:0] sync_q;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_q &lt;= &#x27;0;</span><br><span class="line">    else             sync_q &lt;= &#123;sync_q[STAGES-2:0], d_async&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign q_sync = sync_q[STAGES-1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li><code>ASYNC_REG</code> 属性告诉综合&#x2F;布局工具把这几级触发器放在一起，减少布线延迟和亚稳态传播</li>
+<li>同步器<strong>只能同步单比特电平信号</strong>，且该信号在目的时钟域至少稳定若干个周期</li>
+<li>不要把同步器用在多比特总线上，也不要在同步器前加组合逻辑</li>
+</ul>
+<blockquote>
+<p>常见错误：把 <code>bus[7:0]</code> 的每一位分别打两拍，然后直接使用。由于各位的布线延迟不同，目的域可能采到一个“半新半旧”的值。这种错误在仿真里几乎看不出来。</p>
+</blockquote>
+<h2 id="脉冲同步：把单周期脉冲搬到另一个时钟域"><a href="#脉冲同步：把单周期脉冲搬到另一个时钟域" class="headerlink" title="脉冲同步：把单周期脉冲搬到另一个时钟域"></a>脉冲同步：把单周期脉冲搬到另一个时钟域</h2><p>如果源域给的是一个单周期脉冲，直接打两拍会丢失（目的时钟可能根本采不到）。常用做法是<strong>翻转同步（toggle synchronizer）</strong>：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module cdc_pulse_sync (</span><br><span class="line">  input  logic clk_src,</span><br><span class="line">  input  logic rst_src_n,</span><br><span class="line">  input  logic pulse_src,</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  output logic pulse_dst</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  // 源域：每个输入脉冲翻转一次</span><br><span class="line">  logic toggle_src;</span><br><span class="line">  always_ff @(posedge clk_src or negedge rst_src_n) begin</span><br><span class="line">    if (!rst_src_n)     toggle_src &lt;= 1&#x27;b0;</span><br><span class="line">    else if (pulse_src) toggle_src &lt;= ~toggle_src;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 目的域：两级同步后做边沿检测</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [2:0] sync_dst;</span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_dst &lt;= &#x27;0;</span><br><span class="line">    else             sync_dst &lt;= &#123;sync_dst[1:0], toggle_src&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign pulse_dst = sync_dst[2] ^ sync_dst[1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>限制：</p>
+<ul>
+<li>输入脉冲之间的间隔必须大于目的时钟域的同步延迟（通常 ≥ 2~3 个目的时钟周期）</li>
+<li>如果脉冲可能背靠背到来，需要加握手或 FIFO，而不是简单翻转</li>
+</ul>
+<h2 id="多比特数据：三种可靠结构"><a href="#多比特数据：三种可靠结构" class="headerlink" title="多比特数据：三种可靠结构"></a>多比特数据：三种可靠结构</h2><h3 id="1-握手（handshake）"><a href="#1-握手（handshake）" class="headerlink" title="1. 握手（handshake）"></a>1. 握手（handshake）</h3><p>源域把数据放稳，发 <code>req</code>；目的域同步 <code>req</code> 后采样数据，回 <code>ack</code>；源域同步 <code>ack</code> 后撤销 <code>req</code>。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 源域（简化）</span><br><span class="line">logic        req_q;</span><br><span class="line">logic [31:0] data_q;</span><br><span class="line"></span><br><span class="line">always_ff @(posedge clk_src or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">    data_q &lt;= &#x27;0;</span><br><span class="line">  end else if (send &amp;&amp; !req_q) begin</span><br><span class="line">    data_q &lt;= payload;</span><br><span class="line">    req_q  &lt;= 1&#x27;b1;</span><br><span class="line">  end else if (ack_sync) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">  end</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>特点：</p>
+<ul>
+<li>数据在 <code>req</code> 有效期间保持稳定，目的域可以安全采样</li>
+<li>吞吐率受往返延迟限制，适合低频、控制类传输</li>
+<li>必须保证 <code>req</code>&#x2F;<code>ack</code> 各自经过同步器，且状态机不会死锁</li>
+</ul>
+<h3 id="2-异步-FIFO"><a href="#2-异步-FIFO" class="headerlink" title="2. 异步 FIFO"></a>2. 异步 FIFO</h3><p>这是高吞吐跨时钟域的标准答案：双端口存储器 + 格雷码读写指针 + 同步器。</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">写域                              读域</span><br><span class="line">wptr (binary) ──► gray ──► [同步] ──► 读侧空判断</span><br><span class="line">wdata ─────────► RAM ──────────────► rdata</span><br><span class="line">                                  rptr (binary) ──► gray ──► [同步] ──► 写侧满判断</span><br></pre></td></tr></table></figure>
+
+<p>为什么用格雷码？因为相邻两个指针值只有 1 位变化，跨域同步时最多出现“旧值或新值”，不会出现多个位同时跳变导致的错误组合。</p>
+<p>一个最小的异步 FIFO 骨架：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module async_fifo #(</span><br><span class="line">  parameter int WIDTH = 32,</span><br><span class="line">  parameter int DEPTH = 16,               // 2 的幂</span><br><span class="line">  parameter int AW    = $clog2(DEPTH)</span><br><span class="line">) (</span><br><span class="line">  input  logic             wclk,</span><br><span class="line">  input  logic             wrst_n,</span><br><span class="line">  input  logic             winc,</span><br><span class="line">  input  logic [WIDTH-1:0] wdata,</span><br><span class="line">  output logic             wfull,</span><br><span class="line"></span><br><span class="line">  input  logic             rclk,</span><br><span class="line">  input  logic             rrst_n,</span><br><span class="line">  input  logic             rinc,</span><br><span class="line">  output logic [WIDTH-1:0] rdata,</span><br><span class="line">  output logic             rempty</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  localparam int PW = AW + 1;             // 多一位用于区分满/空</span><br><span class="line"></span><br><span class="line">  logic [WIDTH-1:0] mem [DEPTH];</span><br><span class="line">  logic [PW-1:0]    wbin, wgray, rbin, rgray;</span><br><span class="line">  logic [PW-1:0]    wgray_sync, rgray_sync;</span><br><span class="line"></span><br><span class="line">  // ---- 写域 ----</span><br><span class="line">  wire [PW-1:0] wbin_nxt  = wbin + (winc &amp; ~wfull);</span><br><span class="line">  wire [PW-1:0] wgray_nxt = (wbin_nxt &gt;&gt; 1) ^ wbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      wbin  &lt;= &#x27;0;</span><br><span class="line">      wgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wbin  &lt;= wbin_nxt;</span><br><span class="line">      wgray &lt;= wgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk) begin</span><br><span class="line">    if (winc &amp;&amp; !wfull) mem[wbin[AW-1:0]] &lt;= wdata;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 读指针同步到写域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] rgray_wsync1, rgray_wsync2;</span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      rgray_wsync1 &lt;= &#x27;0;</span><br><span class="line">      rgray_wsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rgray_wsync1 &lt;= rgray;</span><br><span class="line">      rgray_wsync2 &lt;= rgray_wsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 满：高两位相反，其余位相同</span><br><span class="line">  assign wfull = (wgray_nxt == &#123;~rgray_wsync2[PW-1:PW-2], rgray_wsync2[PW-3:0]&#125;);</span><br><span class="line"></span><br><span class="line">  // ---- 读域 ----</span><br><span class="line">  wire [PW-1:0] rbin_nxt  = rbin + (rinc &amp; ~rempty);</span><br><span class="line">  wire [PW-1:0] rgray_nxt = (rbin_nxt &gt;&gt; 1) ^ rbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      rbin  &lt;= &#x27;0;</span><br><span class="line">      rgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rbin  &lt;= rbin_nxt;</span><br><span class="line">      rgray &lt;= rgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign rdata  = mem[rbin[AW-1:0]];</span><br><span class="line"></span><br><span class="line">  // 写指针同步到读域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] wgray_rsync1, wgray_rsync2;</span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      wgray_rsync1 &lt;= &#x27;0;</span><br><span class="line">      wgray_rsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wgray_rsync1 &lt;= wgray;</span><br><span class="line">      wgray_rsync2 &lt;= wgray_rsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 空：读写格雷码完全相同</span><br><span class="line">  assign rempty = (rgray_nxt == wgray_rsync2);</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>这段代码为了篇幅做了简化，工程使用前至少还要确认：</p>
+<ul>
+<li>存储体是双端口 RAM，读写同地址行为已定义</li>
+<li>复位释放是同步的，且两个域可以独立复位</li>
+<li>满&#x2F;空判断使用的是<strong>下一拍</strong>指针，避免组合逻辑回环</li>
+<li>格雷码只在指针按顺序递增时成立，不能有跳转或回退</li>
+</ul>
+<h3 id="3-多比特-MUX-同步（recirculation-mux）"><a href="#3-多比特-MUX-同步（recirculation-mux）" class="headerlink" title="3. 多比特 MUX 同步（recirculation mux）"></a>3. 多比特 MUX 同步（recirculation mux）</h3><p>适用于“配置类”多比特数据：数据保持稳定，等同步后的选通信号到达再切换。结构上比 FIFO 简单，但吞吐率低、延迟大，不适合流式数据。</p>
+<h2 id="约束怎么写"><a href="#约束怎么写" class="headerlink" title="约束怎么写"></a>约束怎么写</h2><p>CDC 路径的约束目标不是“满足某个频率”，而是<strong>告诉工具这条路径不需要按单周期 timing 检查，同时限制布线延迟</strong>。</p>
+<figure class="highlight tcl"><table><tr><td class="code"><pre><span class="line"><span class="comment"># 慢速控制信号，两级同步，不按周期检查</span></span><br><span class="line">set_false_path -from [get_clocks clk_a] -to [get_clocks clk_b]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 多比特数据总线：限制最大延迟，避免位间偏斜过大</span></span><br><span class="line">set_max_delay <span class="number">2.0</span> -datapath_only \</span><br><span class="line">  -from [get_cells src_reg*] -to [get_cells dst_sync_reg*]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 异步 FIFO 的格雷码指针</span></span><br><span class="line">set_max_delay <span class="number">1.5</span> -datapath_only \</span><br><span class="line">  -from [get_clocks clk_w] -to [get_clocks clk_r]</span><br></pre></td></tr></table></figure>
+
+<p>原则：</p>
+<ul>
+<li>对<strong>同步器输入</strong>使用 <code>set_false_path</code>（或 <code>set_clock_groups -asynchronous</code>）</li>
+<li>对<strong>多比特数据</strong>使用 <code>set_max_delay -datapath_only</code>，而不是简单 false path</li>
+<li>同步器之间不要再插组合逻辑</li>
+<li>用 CDC 工具（SpyGlass CDC、Questa CDC、VC CDC）做结构检查，不要只靠 STA</li>
+</ul>
+<h2 id="CDC-检查清单"><a href="#CDC-检查清单" class="headerlink" title="CDC 检查清单"></a>CDC 检查清单</h2><ul>
+<li><input disabled="" type="checkbox"> 每个时钟域都有明确的时钟定义和频率</li>
+<li><input disabled="" type="checkbox"> 所有跨域单比特信号都经过 ≥ 2 级同步器</li>
+<li><input disabled="" type="checkbox"> 多比特数据没有逐位同步，使用了握手 &#x2F; FIFO &#x2F; MUX 同步</li>
+<li><input disabled="" type="checkbox"> 同步器使用 <code>ASYNC_REG</code>，布局时被约束在一起</li>
+<li><input disabled="" type="checkbox"> 跨域信号在源域保持稳定足够长时间</li>
+<li><input disabled="" type="checkbox"> 复位释放经过同步，且各域复位顺序有文档</li>
+<li><input disabled="" type="checkbox"> 异步 FIFO 的深度、格雷码、满&#x2F;空逻辑经过形式验证</li>
+<li><input disabled="" type="checkbox"> CDC 工具报告为零违例，每条 waiver 都有理由</li>
+<li><input disabled="" type="checkbox"> 跨域路径有对应的 SDC 约束，STA 中没有“意外通过”的路径</li>
+</ul>
+<p>CDC 做得好不好，往往不体现在功能仿真里，而体现在<strong>流片后的良率、偶发死机和无法复现的现场问题</strong>里。把同步器写规范、把约束写清楚，是性价比最高的一笔投入。</p>
+]]></content>
+      <categories>
+        <category>设计方法</category>
+        <category>CDC</category>
+      </categories>
+      <tags>
+        <tag>CDC</tag>
+        <tag>亚稳态</tag>
+        <tag>异步FIFO</tag>
+        <tag>Verilog</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>数字低功耗设计：时钟门控、电源域与UPF</title>
+    <url>/2026/10/low-power-design/</url>
+    <content><![CDATA[<p>功耗不是一个“后端优化项”，而是从架构阶段就必须分配的资源。芯片烫不烫、电池撑多久、封装要不要加散热，往往在 RTL 写完之前就决定了。</p>
+<p>这篇笔记从功耗构成讲起，覆盖数字设计中最常用的低功耗手段，并给出 UPF 的基本写法和检查清单。</p>
+<span id="more"></span>
+
+<h2 id="功耗从哪里来"><a href="#功耗从哪里来" class="headerlink" title="功耗从哪里来"></a>功耗从哪里来</h2><p>CMOS 电路的总功耗可以粗略分成两部分：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">P_total = P_dynamic + P_static</span><br><span class="line">P_dynamic = α · C · V² · f + P_short</span><br><span class="line">P_static  ≈ I_leak · V</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>动态功耗</strong>：翻转活动率 α、负载电容 C、电压 V、频率 f。注意电压是平方项，因此<strong>降压比降频更有效</strong></li>
+<li><strong>短路功耗</strong>：输入翻转时 PMOS&#x2F;NMOS 同时导通的瞬间电流</li>
+<li><strong>静态功耗（漏电）</strong>：亚阈值漏电、栅氧漏电、结漏电，随工艺先进而占比上升，且对温度极其敏感</li>
+</ul>
+<p>由此得到四条基本策略：</p>
+<ol>
+<li>减少不必要的翻转（时钟门控、数据门控）</li>
+<li>降低翻转的电容（布局优化、减少长线）</li>
+<li>降低电压（DVFS、电源门控）</li>
+<li>减少漏电（多阈值单元、电源门控、体偏置）</li>
+</ol>
+<h2 id="时钟门控：性价比最高的动态功耗优化"><a href="#时钟门控：性价比最高的动态功耗优化" class="headerlink" title="时钟门控：性价比最高的动态功耗优化"></a>时钟门控：性价比最高的动态功耗优化</h2><p>时钟树通常占总动态功耗的 20%~40%。如果一个寄存器在某个周期不需要更新，就没必要给它送时钟。</p>
+<p>综合工具可以自动插入<strong>集成时钟门控单元（ICG, Integrated Clock Gating）</strong>：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 综合器通常能识别这种写法并插入 ICG</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n)      data_q &lt;= &#x27;0;</span><br><span class="line">  else if (enable) data_q &lt;= data_d;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>对应的门控单元：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">clk ──────►┌─────────┐</span><br><span class="line">           │   ICG   │──► gclk ──► 寄存器时钟</span><br><span class="line">enable ───►│ E       │</span><br><span class="line">scan_en ──►│ SE      │</span><br><span class="line">           └─────────┘</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li>使用库里的 ICG，不要自己用 <code>and</code> 门搭，否则会有毛刺和时钟树问题</li>
+<li>门控使能要满足时序要求（通常需要在时钟低电平期间稳定）</li>
+<li>门控粒度越细，节省越多，但 ICG 面积、时钟树复杂度和 CTS 难度也越高</li>
+<li>别忘了测试模式：scan enable 要能强制打开时钟</li>
+</ul>
+<h3 id="数据门控与操作数隔离"><a href="#数据门控与操作数隔离" class="headerlink" title="数据门控与操作数隔离"></a>数据门控与操作数隔离</h3><p>当整个数据通路在某模式下不工作时，除了关时钟，还可以阻止数据翻转：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 操作数隔离：不使能时把输入钳位，避免组合逻辑无意义翻转</span><br><span class="line">assign mult_a = en ? a : &#x27;0;</span><br><span class="line">assign mult_b = en ? b : &#x27;0;</span><br></pre></td></tr></table></figure>
+
+<p>综合工具也能自动做操作数隔离，但手动写出来意图更明确，也更容易被约束和验证。</p>
+<h2 id="电源门控：用开关切断漏电"><a href="#电源门控：用开关切断漏电" class="headerlink" title="电源门控：用开关切断漏电"></a>电源门控：用开关切断漏电</h2><p>时钟门控省的是动态功耗；要省漏电，必须<strong>断电</strong>。电源门控通过电源开关（power switch）把某个电源域从常开电源上断开。</p>
+<p>这会带来一系列必须配套的电路：</p>
+<table>
+<thead>
+<tr>
+<th>结构</th>
+<th>作用</th>
+<th>不加会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Isolation cell</td>
+<td>断电域输出钳位到已知电平</td>
+<td>悬空信号传播到常开域，引发短路&#x2F;功能错误</td>
+</tr>
+<tr>
+<td>Level shifter</td>
+<td>不同电压域之间转换电平</td>
+<td>低电压驱动高电压域，噪声容限不足</td>
+</tr>
+<tr>
+<td>Retention register</td>
+<td>断电前保存关键状态</td>
+<td>唤醒后状态丢失，需要重新初始化</td>
+</tr>
+<tr>
+<td>Power switch</td>
+<td>控制域电源通断</td>
+<td>无法真正省漏电</td>
+</tr>
+<tr>
+<td>Always-on buffer</td>
+<td>为常开控制信号提供缓冲</td>
+<td>控制信号随域断电而失效</td>
+</tr>
+</tbody></table>
+<h3 id="隔离策略"><a href="#隔离策略" class="headerlink" title="隔离策略"></a>隔离策略</h3><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 概念示意：断电时输出被隔离为 0</span><br><span class="line">// 实际由 UPF 插入 isolation cell，RTL 不需要手写</span><br></pre></td></tr></table></figure>
+
+<p>隔离钳位值要与下游逻辑匹配：如果下游是低有效使能，钳位到 1 可能更安全。这个选择必须在规格里写清楚，不能交给工具默认值。</p>
+<h3 id="状态保持"><a href="#状态保持" class="headerlink" title="状态保持"></a>状态保持</h3><p>Retention register 在主电源断开时由备用电源维持状态。使用时要注意：</p>
+<ul>
+<li>哪些寄存器需要保持（通常只保留控制状态，不保留大数据）</li>
+<li>保存&#x2F;恢复时序（save&#x2F;restore 信号）</li>
+<li>retention 寄存器的面积和漏电开销</li>
+<li>复位后第一次唤醒的初始化流程</li>
+</ul>
+<h2 id="DVFS：按需供给"><a href="#DVFS：按需供给" class="headerlink" title="DVFS：按需供给"></a>DVFS：按需供给</h2><p>动态电压频率调节（DVFS）根据负载切换电压&#x2F;频率档位：</p>
+<ul>
+<li>高性能模式：高电压、高频率</li>
+<li>均衡模式：中等电压&#x2F;频率</li>
+<li>低功耗模式：低电压、低频率</li>
+<li>休眠模式：关时钟、关电源</li>
+</ul>
+<p>实现上需要：</p>
+<ul>
+<li>多个时钟源与无毛刺切换（glitch-free clock mux）</li>
+<li>电压调节器与电源管理单元（PMU）配合</li>
+<li>跨电压域的电平转换</li>
+<li>切换过程中的时序安全（先降频再降压，先升压再升频）</li>
+</ul>
+<h2 id="UPF：把功耗意图写进流程"><a href="#UPF：把功耗意图写进流程" class="headerlink" title="UPF：把功耗意图写进流程"></a>UPF：把功耗意图写进流程</h2><p>UPF（Unified Power Format）用 Tcl 描述电源域、电源开关、隔离和保持策略，供综合、PnR、STA、形式验证和仿真共同使用。</p>
+<p>一个最小示例：</p>
+<figure class="highlight tcl"><table><tr><td class="code"><pre><span class="line"><span class="comment"># 定义电源域</span></span><br><span class="line">create_power_domain PD_TOP</span><br><span class="line">create_power_domain PD_GPU -elements &#123;u_gpu&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># 定义电源</span></span><br><span class="line">create_supply_port VDD</span><br><span class="line">create_supply_port VDD_GPU</span><br><span class="line">create_supply_net  VDD</span><br><span class="line">create_supply_net  VDD_GPU</span><br><span class="line">connect_supply_net VDD     -ports &#123;VDD&#125;</span><br><span class="line">connect_supply_net VDD_GPU -ports &#123;VDD_GPU&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># GPU 域可断电</span></span><br><span class="line">set_domain_supply_net PD_GPU \</span><br><span class="line">  -primary_power_net VDD_GPU \</span><br><span class="line">  -primary_ground_net VSS</span><br><span class="line"></span><br><span class="line">create_power_switch sw_gpu \</span><br><span class="line">  -domain PD_GPU \</span><br><span class="line">  -input_supply_port  &#123;vin  VDD&#125; \</span><br><span class="line">  -output_supply_port &#123;vout VDD_GPU&#125; \</span><br><span class="line">  -control_port       &#123;sleep pwr_en&#125; \</span><br><span class="line">  -on_state          &#123;on vout &#123;vin &amp;&amp; !sleep&#125;&#125; \</span><br><span class="line">  -off_state         &#123;off &#123;sleep&#125;&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># 隔离：GPU 输出在断电时钳位为 0</span></span><br><span class="line">set_isolation iso_gpu \</span><br><span class="line">  -domain PD_GPU \</span><br><span class="line">  -isolation_power_net VDD \</span><br><span class="line">  -clamp_value <span class="number">0</span> \</span><br><span class="line">  -applies_to outputs</span><br><span class="line"></span><br><span class="line"><span class="comment"># 保持：关键控制寄存器</span></span><br><span class="line">set_retention ret_gpu \</span><br><span class="line">  -domain PD_GPU \</span><br><span class="line">  -retention_power_net VDD \</span><br><span class="line">  -elements &#123;u_gpu/u_ctrl/*_reg*&#125;</span><br></pre></td></tr></table></figure>
+
+<p>UPF 的常见坑：</p>
+<ul>
+<li>电源域边界与 RTL 层次不一致，后期改动代价大</li>
+<li>隔离单元的方向&#x2F;位置错误，导致断电域仍有信号驱动常开域</li>
+<li>电平转换遗漏，仿真通过但硅片上噪声容限不足</li>
+<li>电源开关的控制信号本身在断电域里，形成“自己关自己”的死锁</li>
+<li>UPF 与 SDC 的时钟&#x2F;电源模式没有对齐，签核覆盖不全</li>
+</ul>
+<h2 id="功耗分析与验证"><a href="#功耗分析与验证" class="headerlink" title="功耗分析与验证"></a>功耗分析与验证</h2><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>方法</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RTL</td>
+<td>活动率仿真 + 功耗估算</td>
+<td>模块级功耗预算</td>
+</tr>
+<tr>
+<td>综合</td>
+<td>门级功耗报告</td>
+<td>动态&#x2F;漏电分解</td>
+</tr>
+<tr>
+<td>PnR</td>
+<td>带寄生参数的功耗分析</td>
+<td>IR-drop、EM、热点</td>
+</tr>
+<tr>
+<td>签核</td>
+<td>多模式、多 corner 分析</td>
+<td>峰值电流、平均功耗、热图</td>
+</tr>
+</tbody></table>
+<p>关键点：</p>
+<ul>
+<li><strong>活动率（switching activity）</strong> 必须来自真实场景的仿真向量，拍脑袋的默认值没有意义</li>
+<li>要区分典型、峰值和低功耗模式</li>
+<li>峰值电流决定电源网络和封装，平均值决定散热</li>
+<li>低功耗模式的进出流程也要验证，不能只测稳态</li>
+</ul>
+<h2 id="低功耗检查清单"><a href="#低功耗检查清单" class="headerlink" title="低功耗检查清单"></a>低功耗检查清单</h2><ul>
+<li><input disabled="" type="checkbox"> 每个模块都有功耗预算，且分解到时钟、组合逻辑、存储</li>
+<li><input disabled="" type="checkbox"> 时钟门控覆盖率高，ICG 使能时序正确</li>
+<li><input disabled="" type="checkbox"> 不使用组合逻辑自建时钟门控</li>
+<li><input disabled="" type="checkbox"> 电源域划分与 RTL 层次一致，边界有文档</li>
+<li><input disabled="" type="checkbox"> 每个断电域的输出都有隔离，钳位值经过确认</li>
+<li><input disabled="" type="checkbox"> 跨电压域的信号都有电平转换</li>
+<li><input disabled="" type="checkbox"> 需要保持的状态已列出，retention 控制时序正确</li>
+<li><input disabled="" type="checkbox"> 电源开关控制信号来自常开域</li>
+<li><input disabled="" type="checkbox"> DVFS 切换顺序和时钟切换无毛刺</li>
+<li><input disabled="" type="checkbox"> 功耗验证覆盖典型&#x2F;峰值&#x2F;低功耗&#x2F;唤醒场景</li>
+<li><input disabled="" type="checkbox"> UPF 与 SDC 的模式、corner 对齐</li>
+</ul>
+<p>低功耗设计的核心不是“多加几个门控”，而是<strong>把功耗当成功能来设计、验证和签核</strong>。一个没有验证过的低功耗模式，和不存在没有区别——甚至更危险，因为你会以为它省了电。</p>
+]]></content>
+      <categories>
+        <category>低功耗设计</category>
+      </categories>
+      <tags>
+        <tag>低功耗</tag>
+        <tag>UPF</tag>
+        <tag>时钟门控</tag>
+        <tag>DVFS</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>建立时间与保持时间：把时序路径算明白</title>
+    <url>/2026/11/setup-hold-time/</url>
+    <content><![CDATA[<p>面试里问“什么是建立时间和保持时间”，大部分人能背出定义；但给一条真实路径，问“这里的 hold 为什么会在先进工艺下变难”，能答清楚的人就少了很多。</p>
+<p>这篇笔记从触发器的采样窗口出发，把 setup&#x2F;hold 的检查写成不等式，再用一组具体数字走一遍计算，最后整理修复手段。</p>
+<span id="more"></span>
+
+<h2 id="触发器到底在什么时候采样"><a href="#触发器到底在什么时候采样" class="headerlink" title="触发器到底在什么时候采样"></a>触发器到底在什么时候采样</h2><p>D 触发器在时钟有效沿附近对 D 端采样。数据不是“沿到了才需要稳定”，而是必须在窗口内保持稳定：</p>
+<ul>
+<li><strong>建立时间（setup time, T_su）</strong>：数据必须在时钟沿<strong>之前</strong>稳定的最短时间</li>
+<li><strong>保持时间（hold time, T_h）</strong>：数据必须在时钟沿<strong>之后</strong>继续保持的最短时间</li>
+</ul>
+<p>可以把触发器想成一扇门：时钟沿是门开合的瞬间，数据必须在门开之前到位，并在门关之后再多待一会儿。违例分别叫 <strong>setup violation</strong> 和 <strong>hold violation</strong>。</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">        ┌── T_su ──┐</span><br><span class="line">D  ─────┘          └──────────</span><br><span class="line">               │</span><br><span class="line">CLK ───────────┴──────────────</span><br><span class="line">               ▲</span><br><span class="line">            采样沿</span><br><span class="line">               └── T_h ──┐</span><br></pre></td></tr></table></figure>
+
+<h2 id="一条-reg-to-reg-路径"><a href="#一条-reg-to-reg-路径" class="headerlink" title="一条 reg-to-reg 路径"></a>一条 reg-to-reg 路径</h2><p>考虑最典型的路径：启动触发器 FF1 → 组合逻辑 → 捕获触发器 FF2，两者由同一个时钟驱动（先不考虑分频）。</p>
+<p>定义：</p>
+<ul>
+<li><code>T_clk</code>：时钟周期</li>
+<li><code>T_cq</code>：触发器时钟沿到 Q 输出的延迟</li>
+<li><code>T_logic</code>：组合逻辑延迟</li>
+<li><code>T_skew</code>：捕获时钟相对启动时钟的偏斜，<code>T_skew = T_capture - T_launch</code></li>
+<li><code>T_unc</code>：时钟不确定性（jitter、OCV 等）</li>
+<li><code>T_su / T_h</code>：触发器的建立&#x2F;保持时间</li>
+</ul>
+<h3 id="Setup-检查"><a href="#Setup-检查" class="headerlink" title="Setup 检查"></a>Setup 检查</h3><p>数据必须在<strong>下一个</strong>采样沿之前到达并稳定：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">T_clk + T_skew ≥ T_cq + T_logic,max + T_su + T_unc</span><br></pre></td></tr></table></figure>
+
+<p>等价于 setup slack：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">slack_setup = (T_clk + T_skew) - (T_cq + T_logic,max + T_su + T_unc)</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li>看<strong>最大</strong>组合延迟（慢 corner、高温低压、worst-case RC）</li>
+<li>时钟周期越小，setup 越难</li>
+<li><code>T_skew</code> 为正（捕获时钟更晚）对 setup 有利</li>
+</ul>
+<h3 id="Hold-检查"><a href="#Hold-检查" class="headerlink" title="Hold 检查"></a>Hold 检查</h3><p>同一个时钟沿，新数据不能来得太快，把本该被捕获的旧数据冲掉：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">T_cq + T_logic,min ≥ T_h + T_skew + T_unc</span><br></pre></td></tr></table></figure>
+
+<p>等价于 hold slack：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">slack_hold = (T_cq + T_logic,min) - (T_h + T_skew + T_unc)</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li>看<strong>最小</strong>组合延迟（快 corner、低温高压、best-case RC）</li>
+<li>与时钟周期无关，<strong>降频救不了 hold</strong></li>
+<li><code>T_skew</code> 为正（捕获时钟更晚）对 hold 不利</li>
+</ul>
+<blockquote>
+<p>这就是为什么先进工艺里 hold 越来越难：线延迟占比上升、OCV 变大、时钟树 skew 更难压，而 hold 的裕量本来就只有几十皮秒。</p>
+</blockquote>
+<h2 id="一组具体数字"><a href="#一组具体数字" class="headerlink" title="一组具体数字"></a>一组具体数字</h2><p>假设 <code>T_clk = 2.0 ns</code>（500 MHz），某条路径：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>T_cq</td>
+<td>0.12 ns</td>
+</tr>
+<tr>
+<td>T_logic,max</td>
+<td>1.35 ns</td>
+</tr>
+<tr>
+<td>T_logic,min</td>
+<td>0.10 ns</td>
+</tr>
+<tr>
+<td>T_su</td>
+<td>0.08 ns</td>
+</tr>
+<tr>
+<td>T_h</td>
+<td>0.05 ns</td>
+</tr>
+<tr>
+<td>T_skew</td>
+<td>+0.05 ns</td>
+</tr>
+<tr>
+<td>T_unc</td>
+<td>0.15 ns</td>
+</tr>
+</tbody></table>
+<p>Setup：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">slack = (2.00 + 0.05) - (0.12 + 1.35 + 0.08 + 0.15)</span><br><span class="line">      = 2.05 - 1.70</span><br><span class="line">      = +0.35 ns   ✅</span><br></pre></td></tr></table></figure>
+
+<p>Hold：</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">slack = (0.12 + 0.10) - (0.05 + 0.05 + 0.15)</span><br><span class="line">      = 0.22 - 0.25</span><br><span class="line">      = -0.03 ns   ❌</span><br></pre></td></tr></table></figure>
+
+<p>这条路径 setup 有 350 ps 裕量，hold 却差了 30 ps。注意：<strong>hold 违例不能靠降低时钟频率解决</strong>，因为不等式里根本没有 <code>T_clk</code>。</p>
+<h2 id="时钟不确定性从哪来"><a href="#时钟不确定性从哪来" class="headerlink" title="时钟不确定性从哪来"></a>时钟不确定性从哪来</h2><p><code>T_unc</code> 不是一个随手填的魔法数，它通常包含：</p>
+<ul>
+<li><strong>PLL jitter</strong>：周期抖动与长期抖动</li>
+<li><strong>OCV &#x2F; AOCV &#x2F; POCV</strong>：片上工艺偏差导致的延迟差异</li>
+<li><strong>Clock skew</strong>：时钟树不同分支的到达时间差（有时单独建模）</li>
+<li><strong>CRPR</strong>：共同路径悲观度移除，避免重复计算</li>
+</ul>
+<p>约束里常见写法：</p>
+<figure class="highlight tcl"><table><tr><td class="code"><pre><span class="line">create_clock -name clk -period <span class="number">2.0</span> [get_ports clk]</span><br><span class="line">set_clock_uncertainty -setup <span class="number">0.12</span> [get_clocks clk]</span><br><span class="line">set_clock_uncertainty -hold  <span class="number">0.06</span> [get_clocks clk]</span><br><span class="line">set_clock_transition <span class="number">0.08</span> [get_clocks clk]</span><br></pre></td></tr></table></figure>
+
+<p>setup 和 hold 的 uncertainty 通常分开给，hold 一般更小。</p>
+<h2 id="修复手段"><a href="#修复手段" class="headerlink" title="修复手段"></a>修复手段</h2><h3 id="Setup-违例"><a href="#Setup-违例" class="headerlink" title="Setup 违例"></a>Setup 违例</h3><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>原理</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>插入流水线寄存器</td>
+<td>把长组合路径切成两段</td>
+<td>增加 latency，需要改协议</td>
+</tr>
+<tr>
+<td>逻辑重构 &#x2F; 重定时</td>
+<td>减少关键路径级数</td>
+<td>改动 RTL，验证成本</td>
+</tr>
+<tr>
+<td>门级优化（sizing、buffering）</td>
+<td>降低单元与线延迟</td>
+<td>面积、功耗上升</td>
+</tr>
+<tr>
+<td>有用偏斜（useful skew）</td>
+<td>让捕获时钟晚到</td>
+<td>可能恶化其他路径的 hold</td>
+</tr>
+<tr>
+<td>降频</td>
+<td>增大 T_clk</td>
+<td>性能损失，最后手段</td>
+</tr>
+</tbody></table>
+<h3 id="Hold-违例"><a href="#Hold-违例" class="headerlink" title="Hold 违例"></a>Hold 违例</h3><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>原理</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>插入延迟单元</td>
+<td>增加数据路径 min delay</td>
+<td>面积、功耗，可能影响 setup</td>
+</tr>
+<tr>
+<td>调整时钟树 skew</td>
+<td>让捕获时钟更早到</td>
+<td>影响全局平衡</td>
+</tr>
+<tr>
+<td>缩短数据路径</td>
+<td>减少 min delay</td>
+<td>通常很难，方向反了</td>
+</tr>
+<tr>
+<td>在 RTL 加寄存器</td>
+<td>改变路径结构</td>
+<td>功能与 latency 变化</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>工程上，hold 通常在 PnR 后集中修，因为此时 RC 才准确；但如果在综合阶段就看到大量 hold 违例，往往说明时钟方案或约束本身有问题。</p>
+</blockquote>
+<h2 id="多周期与-false-path"><a href="#多周期与-false-path" class="headerlink" title="多周期与 false path"></a>多周期与 false path</h2><p>不是所有路径都需要按单周期检查：</p>
+<figure class="highlight tcl"><table><tr><td class="code"><pre><span class="line"><span class="comment"># 乘法器允许两个周期完成</span></span><br><span class="line">set_multicycle_path <span class="number">2</span> -setup -from [get_cells mult_reg*] -to [get_cells out_reg*]</span><br><span class="line">set_multicycle_path <span class="number">1</span> -hold  -from [get_cells mult_reg*] -to [get_cells out_reg*]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 静态配置寄存器，功能上不需要时序检查</span></span><br><span class="line">set_false_path -from [get_cells cfg_reg*]</span><br></pre></td></tr></table></figure>
+
+<p>两个原则：</p>
+<ol>
+<li><strong>先证明功能上确实允许</strong>，再写例外约束。例外约束是“免死金牌”，也是最容易掩盖真 bug 的地方。</li>
+<li>setup 的 multicycle 要配套写 hold，否则 hold 检查点会跑到错误的位置。</li>
+</ol>
+<h2 id="检查清单"><a href="#检查清单" class="headerlink" title="检查清单"></a>检查清单</h2><ul>
+<li><input disabled="" type="checkbox"> 所有时钟都有 <code>create_clock</code>，频率与架构一致</li>
+<li><input disabled="" type="checkbox"> 生成时钟（分频、门控、PLL 输出）都有 <code>create_generated_clock</code></li>
+<li><input disabled="" type="checkbox"> 输入&#x2F;输出延迟按板级实际时序设置，而不是拍脑袋</li>
+<li><input disabled="" type="checkbox"> setup&#x2F;hold uncertainty 区分设置，来源可解释</li>
+<li><input disabled="" type="checkbox"> 跨时钟域路径有同步器，并配合 <code>set_max_delay -datapath_only</code> 或 <code>set_false_path</code></li>
+<li><input disabled="" type="checkbox"> 每条 false path &#x2F; multicycle 都有文档说明原因</li>
+<li><input disabled="" type="checkbox"> 所有 corner（SS&#x2F;TT&#x2F;FF、温度、电压）都跑过 STA</li>
+<li><input disabled="" type="checkbox"> hold 在 FF corner 下零违例</li>
+</ul>
+<p>把这条路径的不等式真正理解之后，时序报告里那些 <code>arrival</code>、<code>required</code>、<code>slack</code> 就不再是抽象数字，而是“数据在路上花了多久、时钟给了多少时间”的直白账本。</p>
+]]></content>
+      <categories>
+        <category>时序分析</category>
+      </categories>
+      <tags>
+        <tag>STA</tag>
+        <tag>时序约束</tag>
+        <tag>触发器</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>数字IC设计入门路线：从电路基础到第一个流片项目</title>
+    <url>/2026/10/ic-design-roadmap/</url>
+    <content><![CDATA[<p>网上关于“数字IC怎么入门”的信息不是太少，而是太杂：有人让你先刷完半本模电，有人让你直接上 UVM，还有人告诉你只要会背八股就能找工作。</p>
+<p>这篇笔记给出一条更可执行的路径，假设你有一点电路基础、会一门编程语言，目标是<strong>能独立完成一个小模块从 RTL 到时序收敛的全过程</strong>。</p>
+<span id="more"></span>
+
+<h2 id="先明确方向"><a href="#先明确方向" class="headerlink" title="先明确方向"></a>先明确方向</h2><p>“数字IC设计”内部差异很大，先选一个主攻方向，再补周边：</p>
+<ul>
+<li><strong>前端设计（RTL Design）</strong>：微架构、Verilog&#x2F;SystemVerilog、低功耗、CDC</li>
+<li><strong>功能验证（DV）</strong>：UVM、断言、覆盖率、形式验证</li>
+<li><strong>后端实现（PD）</strong>：综合、PnR、CTS、时序收敛、物理验证</li>
+<li><strong>DFT</strong>：扫描链、ATPG、MBIST、JTAG</li>
+<li><strong>时序&#x2F;签核</strong>：STA、功耗、IR-drop、封装协同</li>
+</ul>
+<p>入门阶段建议以<strong>前端设计</strong>为主线，因为它能把你对电路、协议、工具和时序的理解串起来；验证和后端可以在项目中顺带接触。</p>
+<h2 id="第一阶段：打好电路与工具基础（4-8-周）"><a href="#第一阶段：打好电路与工具基础（4-8-周）" class="headerlink" title="第一阶段：打好电路与工具基础（4~8 周）"></a>第一阶段：打好电路与工具基础（4~8 周）</h2><h3 id="必学内容"><a href="#必学内容" class="headerlink" title="必学内容"></a>必学内容</h3><ol>
+<li><strong>数字电路</strong>：组合逻辑、时序逻辑、触发器、亚稳态、时钟与复位</li>
+<li><strong>CMOS 基础</strong>：MOS 开关模型、传输门、动态&#x2F;静态功耗的来源</li>
+<li><strong>Verilog &#x2F; SystemVerilog</strong>：可综合子集、<code>always_ff</code> &#x2F; <code>always_comb</code>、参数化、状态机</li>
+<li><strong>Linux 与脚本</strong>：命令行、Makefile、Python 或 Tcl 基础</li>
+</ol>
+<h3 id="推荐做法"><a href="#推荐做法" class="headerlink" title="推荐做法"></a>推荐做法</h3><ul>
+<li>用 Verilog 手写并仿真：计数器、UART、SPI、FIFO、仲裁器</li>
+<li>每个模块都写 testbench，不依赖“看一眼波形觉得对”</li>
+<li>学会用 <code>gtkwave</code> &#x2F; Verdi 看波形，能定位到具体信号和周期</li>
+<li>装一套开源工具链（Icarus Verilog + Verilator + Yosys + OpenSTA），理解每一步在做什么</li>
+</ul>
+<blockquote>
+<p>不要一上来就啃 UVM。连 <code>valid/ready</code> 握手都没写清楚，学 UVM 只会记住语法，不会做验证。</p>
+</blockquote>
+<h2 id="第二阶段：完整走一遍前端流程（8-12-周）"><a href="#第二阶段：完整走一遍前端流程（8-12-周）" class="headerlink" title="第二阶段：完整走一遍前端流程（8~12 周）"></a>第二阶段：完整走一遍前端流程（8~12 周）</h2><p>选一个不大不小的项目，比如：</p>
+<ul>
+<li>带 FIFO 的 UART 收发器</li>
+<li>AXI-Lite 从设备 + 寄存器文件</li>
+<li>简单的 DMA 控制器</li>
+<li>图像行缓存 + 3x3 卷积加速器</li>
+<li>RISC-V 五级流水线的最小实现</li>
+</ul>
+<p>项目要求：</p>
+<ol>
+<li>有清晰的规格文档和框图</li>
+<li>RTL 通过 lint（Verilator <code>-Wall</code> 或 Verible）</li>
+<li>有自检查的 testbench 和覆盖率统计</li>
+<li>用 Yosys 综合到门级，跑 OpenSTA 看时序</li>
+<li>写一份 README，说明接口、时序、资源占用和已知限制</li>
+</ol>
+<p>这一步的目的不是“做出一个很酷的芯片”，而是<strong>建立完整的心智模型</strong>：RTL 怎么写、工具怎么读、时序报告怎么看、问题怎么定位。</p>
+<h2 id="第三阶段：补关键专项（持续）"><a href="#第三阶段：补关键专项（持续）" class="headerlink" title="第三阶段：补关键专项（持续）"></a>第三阶段：补关键专项（持续）</h2><h3 id="时序收敛"><a href="#时序收敛" class="headerlink" title="时序收敛"></a>时序收敛</h3><ul>
+<li>理解 setup&#x2F;hold 的不等式，而不是背定义</li>
+<li>会写 SDC：<code>create_clock</code>、<code>set_input_delay</code>、<code>set_false_path</code>、<code>set_multicycle_path</code></li>
+<li>能读懂 WNS&#x2F;TNS、arrival&#x2F;required、clock skew</li>
+<li>知道哪些问题该回 RTL 改，哪些该在后端修</li>
+</ul>
+<h3 id="跨时钟域"><a href="#跨时钟域" class="headerlink" title="跨时钟域"></a>跨时钟域</h3><ul>
+<li>两级同步器、脉冲同步、握手、异步 FIFO</li>
+<li>格雷码指针、满&#x2F;空判断</li>
+<li>CDC 工具报告怎么读，waiver 怎么写</li>
+</ul>
+<h3 id="低功耗"><a href="#低功耗" class="headerlink" title="低功耗"></a>低功耗</h3><ul>
+<li>时钟门控、操作数隔离、电源门控</li>
+<li>isolation &#x2F; level shifter &#x2F; retention 的作用</li>
+<li>UPF 的基本结构和验证方法</li>
+</ul>
+<h3 id="验证"><a href="#验证" class="headerlink" title="验证"></a>验证</h3><ul>
+<li>SystemVerilog 断言（SVA）</li>
+<li>受约束随机测试</li>
+<li>功能覆盖率与代码覆盖率</li>
+<li>形式验证的基本概念（等价性、属性检查）</li>
+</ul>
+<h2 id="第四阶段：面向流片与求职"><a href="#第四阶段：面向流片与求职" class="headerlink" title="第四阶段：面向流片与求职"></a>第四阶段：面向流片与求职</h2><h3 id="项目怎么讲"><a href="#项目怎么讲" class="headerlink" title="项目怎么讲"></a>项目怎么讲</h3><p>面试官关心的不是你用了多少工具，而是：</p>
+<ul>
+<li>你为什么这样划分模块？</li>
+<li>关键路径在哪里？怎么优化？</li>
+<li>遇到过什么 bug？怎么定位的？</li>
+<li>如果频率提高 20%，你会改哪里？</li>
+<li>你的验证怎么证明“测全了”？</li>
+</ul>
+<p>准备一个<strong>能讲 15 分钟</strong>的项目，比列十个“参与过”的项目更有价值。</p>
+<h3 id="常见知识盲区"><a href="#常见知识盲区" class="headerlink" title="常见知识盲区"></a>常见知识盲区</h3><ul>
+<li>亚稳态的 MTBF 与同步级数的关系</li>
+<li>异步 FIFO 为什么用格雷码，深度怎么算</li>
+<li>setup 和 hold 分别在哪个 corner 检查</li>
+<li>时钟门控为什么不能用普通与门</li>
+<li>复位同步器的作用和实现</li>
+<li>扫描链对时序和面积的影响</li>
+<li>什么是 IR-drop，为什么峰值电流重要</li>
+</ul>
+<h2 id="学习资源怎么选"><a href="#学习资源怎么选" class="headerlink" title="学习资源怎么选"></a>学习资源怎么选</h2><table>
+<thead>
+<tr>
+<th>类型</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>教材</td>
+<td>《数字集成电路：电路、系统与设计》打基础；《CMOS超大规模集成电路设计》查漏补缺</td>
+</tr>
+<tr>
+<td>规范</td>
+<td>先读 AMBA AXI&#x2F;APB 的握手与响应规则，再读你项目用到的协议</td>
+</tr>
+<tr>
+<td>工具</td>
+<td>开源链路先跑通，再接触商用工具；理解概念比记菜单重要</td>
+</tr>
+<tr>
+<td>社区</td>
+<td>看开源 IP 的 RTL 和验证环境，比只看教程有效</td>
+</tr>
+<tr>
+<td>实践</td>
+<td>每学一个概念，写一个最小可仿真、可综合的例子</td>
+</tr>
+</tbody></table>
+<h2 id="如何判断自己真的学会了"><a href="#如何判断自己真的学会了" class="headerlink" title="如何判断自己真的学会了"></a>如何判断自己真的学会了</h2><p>不是“看过视频”，也不是“能背定义”，而是能独立回答：</p>
+<ul>
+<li>给我一个需求，我能画出微架构并说明取舍</li>
+<li>给我一段 RTL，我能指出可综合性、CDC、时序风险</li>
+<li>给我一份时序报告，我能定位关键路径并给出修复方案</li>
+<li>给我一个 bug，我能设计实验缩小范围，而不是随机改代码</li>
+</ul>
+<h2 id="最后"><a href="#最后" class="headerlink" title="最后"></a>最后</h2><p>数字 IC 是一个<strong>反馈很慢</strong>的行业：一次流片几个月，一个问题可能几百万。也正因为如此，严谨的工程习惯比聪明更重要。</p>
+<p>从一个小模块开始，把它做完整、做干净、讲清楚。你不需要一开始就懂整个芯片，但你需要知道<strong>自己负责的那一部分，为什么是对的</strong>。</p>
+]]></content>
+      <categories>
+        <category>学习路线</category>
+      </categories>
+      <tags>
+        <tag>入门</tag>
+        <tag>学习路线</tag>
+        <tag>求职</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>可综合Verilog的十条规则</title>
+    <url>/2026/11/synthesizable-verilog/</url>
+    <content><![CDATA[<p>“仿真过了”不等于“电路对”。综合器只认 RTL 的语义，不认你的意图；仿真器则可能宽容地接受很多不可综合、不可收敛的写法。两者之间的缝隙，就是 bug 的温床。</p>
+<p>这篇笔记整理十条我在实际项目里反复强调的规则，每条都给出正反例。</p>
+<span id="more"></span>
+
+<h2 id="规则一：组合逻辑用-always-comb-always-，并写全默认值"><a href="#规则一：组合逻辑用-always-comb-always-，并写全默认值" class="headerlink" title="规则一：组合逻辑用 always_comb &#x2F; always @*，并写全默认值"></a>规则一：组合逻辑用 <code>always_comb</code> &#x2F; <code>always @*</code>，并写全默认值</h2><p>组合逻辑必须覆盖所有输入分支，否则综合器会推断出锁存器（latch）。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// ❌ 有 latch：sel 为 2 时 y 未赋值</span><br><span class="line">always @(*) begin</span><br><span class="line">  case (sel)</span><br><span class="line">    2&#x27;d0: y = a;</span><br><span class="line">    2&#x27;d1: y = b;</span><br><span class="line">  endcase</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 先给默认值，再覆盖</span><br><span class="line">always_comb begin</span><br><span class="line">  y = &#x27;0;</span><br><span class="line">  case (sel)</span><br><span class="line">    2&#x27;d0: y = a;</span><br><span class="line">    2&#x27;d1: y = b;</span><br><span class="line">    default: y = &#x27;0;</span><br><span class="line">  endcase</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>SystemVerilog 的 <code>always_comb</code> 会由工具检查敏感列表和 latch 推断，比 <code>always @*</code> 更安全。</p>
+<h2 id="规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值"><a href="#规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值" class="headerlink" title="规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值"></a>规则二：时序逻辑用非阻塞赋值，组合逻辑用阻塞赋值</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// ✅ 时序：非阻塞</span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  q1 &lt;= d;</span><br><span class="line">  q2 &lt;= q1;      // 两级寄存器，符合预期</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 组合：阻塞</span><br><span class="line">always_comb begin</span><br><span class="line">  sum = a + b;</span><br><span class="line">  y   = sum &amp; mask;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>在同一个 <code>always</code> 块里混用两种赋值，是仿真&#x2F;综合不一致的经典来源。规则很简单：<strong>看到时钟就用 <code>&lt;=</code>，没有时钟就用 <code>=</code></strong>。</p>
+<h2 id="规则三：一个-always-块只描述一个寄存器"><a href="#规则三：一个-always-块只描述一个寄存器" class="headerlink" title="规则三：一个 always 块只描述一个寄存器"></a>规则三：一个 <code>always</code> 块只描述一个寄存器</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// ❌ 多个寄存器混在一起，复位和使能条件容易错位</span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  if (en)      a &lt;= a + 1;</span><br><span class="line">  if (clear)   b &lt;= &#x27;0;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 分开描述，意图清晰</span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  if (en) a &lt;= a + 1;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">always_ff @(posedge clk) begin</span><br><span class="line">  if (clear) b &lt;= &#x27;0;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>这不是语法要求，而是可读性和可维护性要求。一个块里塞太多逻辑，review 时几乎无法确认优先级。</p>
+<h2 id="规则四：不要用-initial、-delay、force-描述硬件"><a href="#规则四：不要用-initial、-delay、force-描述硬件" class="headerlink" title="规则四：不要用 initial、#delay、force 描述硬件"></a>规则四：不要用 <code>initial</code>、<code>#delay</code>、<code>force</code> 描述硬件</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// ❌ 只对仿真有意义，综合器会忽略或报错</span><br><span class="line">initial begin</span><br><span class="line">  state = IDLE;</span><br><span class="line">  #10 state = RUN;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// ✅ 用复位初始化</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) state &lt;= IDLE;</span><br><span class="line">  else        state &lt;= state_nxt;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p><code>initial</code> 在 FPGA 上有时可用于寄存器初值，但在 ASIC 流程里不应依赖。延迟语句属于测试平台，不属于 RTL。</p>
+<h2 id="规则五：时钟和复位不要经过组合逻辑"><a href="#规则五：时钟和复位不要经过组合逻辑" class="headerlink" title="规则五：时钟和复位不要经过组合逻辑"></a>规则五：时钟和复位不要经过组合逻辑</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// ❌ 门控时钟用普通与门，会产生毛刺</span><br><span class="line">assign gclk = clk &amp; enable;</span><br><span class="line"></span><br><span class="line">// ✅ 使用工艺库的集成时钟门控单元（ICG）</span><br><span class="line">CLKGATETST_X1 u_icg (</span><br><span class="line">  .CK  (clk),</span><br><span class="line">  .E   (enable),</span><br><span class="line">  .SE  (scan_en),</span><br><span class="line">  .GCK (gclk)</span><br><span class="line">);</span><br></pre></td></tr></table></figure>
+
+<p>同理，复位信号也不要用 LUT 拼出来。时钟&#x2F;复位网络需要专门的缓冲、平衡和保护，综合与后端都会特殊处理。</p>
+<h2 id="规则六：跨时钟域信号必须显式同步"><a href="#规则六：跨时钟域信号必须显式同步" class="headerlink" title="规则六：跨时钟域信号必须显式同步"></a>规则六：跨时钟域信号必须显式同步</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// ❌ 直接使用异步信号</span><br><span class="line">assign start = ext_start;</span><br><span class="line"></span><br><span class="line">// ✅ 两级同步（仅适用于单比特电平）</span><br><span class="line">(* ASYNC_REG = &quot;TRUE&quot; *) logic [1:0] start_sync;</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) start_sync &lt;= &#x27;0;</span><br><span class="line">  else        start_sync &lt;= &#123;start_sync[0], ext_start&#125;;</span><br><span class="line">end</span><br><span class="line">assign start = start_sync[1];</span><br></pre></td></tr></table></figure>
+
+<p>多比特数据不能逐位同步。用握手、异步 FIFO 或 MUX 同步，具体见<a href="/2026/11/clock-domain-crossing/">跨时钟域设计</a>。</p>
+<h2 id="规则七：位宽要显式，避免隐式截断和扩展"><a href="#规则七：位宽要显式，避免隐式截断和扩展" class="headerlink" title="规则七：位宽要显式，避免隐式截断和扩展"></a>规则七：位宽要显式，避免隐式截断和扩展</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">logic [7:0]  a;</span><br><span class="line">logic [15:0] b;</span><br><span class="line">logic [15:0] y;</span><br><span class="line"></span><br><span class="line">// ❌ 先按 8 位运算再扩展，可能丢进位</span><br><span class="line">assign y = a + 8&#x27;d1;</span><br><span class="line"></span><br><span class="line">// ✅ 先扩展再运算</span><br><span class="line">assign y = &#123;8&#x27;d0, a&#125; + 16&#x27;d1;</span><br></pre></td></tr></table></figure>
+
+<p>常见坑：</p>
+<ul>
+<li>比较两个不同位宽的信号，短的一侧被零扩展或有符号扩展</li>
+<li>移位量超过位宽，行为依赖工具</li>
+<li>有符号&#x2F;无符号混用，比较结果与预期相反</li>
+</ul>
+<p>建议在模块端口和内部关键信号上全部写定位宽，并开启 lint 的位宽检查。</p>
+<h2 id="规则八：状态机三段式，状态编码显式"><a href="#规则八：状态机三段式，状态编码显式" class="headerlink" title="规则八：状态机三段式，状态编码显式"></a>规则八：状态机三段式，状态编码显式</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">typedef enum logic [1:0] &#123;</span><br><span class="line">  IDLE  = 2&#x27;b00,</span><br><span class="line">  FETCH = 2&#x27;b01,</span><br><span class="line">  EXEC  = 2&#x27;b10,</span><br><span class="line">  DONE  = 2&#x27;b11</span><br><span class="line">&#125; state_t;</span><br><span class="line"></span><br><span class="line">state_t state, state_nxt;</span><br><span class="line"></span><br><span class="line">// 1) 状态寄存器</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) state &lt;= IDLE;</span><br><span class="line">  else        state &lt;= state_nxt;</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// 2) 次态组合逻辑</span><br><span class="line">always_comb begin</span><br><span class="line">  state_nxt = state;</span><br><span class="line">  case (state)</span><br><span class="line">    IDLE:  if (start) state_nxt = FETCH;</span><br><span class="line">    FETCH: state_nxt = EXEC;</span><br><span class="line">    EXEC:  state_nxt = DONE;</span><br><span class="line">    DONE:  state_nxt = IDLE;</span><br><span class="line">    default: state_nxt = IDLE;</span><br><span class="line">  endcase</span><br><span class="line">end</span><br><span class="line"></span><br><span class="line">// 3) 输出逻辑（Moore 输出只依赖 state）</span><br><span class="line">assign busy = (state != IDLE);</span><br></pre></td></tr></table></figure>
+
+<p>三段式的好处：状态转移和输出解耦，便于加断言、做形式验证和后期修改。<code>default</code> 分支不能省，否则综合器可能推断出非法状态的行为。</p>
+<h2 id="规则九：参数化，但不要过度参数化"><a href="#规则九：参数化，但不要过度参数化" class="headerlink" title="规则九：参数化，但不要过度参数化"></a>规则九：参数化，但不要过度参数化</h2><figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module fifo #(</span><br><span class="line">  parameter int WIDTH = 32,</span><br><span class="line">  parameter int DEPTH = 16,</span><br><span class="line">  parameter int AW    = $clog2(DEPTH)</span><br><span class="line">) (</span><br><span class="line">  input  logic             clk,</span><br><span class="line">  input  logic             rst_n,</span><br><span class="line">  // ...</span><br><span class="line">);</span><br></pre></td></tr></table></figure>
+
+<p>参数化的边界：</p>
+<ul>
+<li>位宽、深度、地址宽度适合参数化</li>
+<li>结构性差异（单口&#x2F;双口、同步&#x2F;异步）不适合用一堆 <code>generate if</code> 塞进一个模块</li>
+<li>参数之间的一致性要在 elaboration 阶段用 <code>$error</code> &#x2F; assertion 检查</li>
+</ul>
+<h2 id="规则十：为验证和-DFT-留接口"><a href="#规则十：为验证和-DFT-留接口" class="headerlink" title="规则十：为验证和 DFT 留接口"></a>规则十：为验证和 DFT 留接口</h2><p>可综合不等于可验证、可测试。好的 RTL 会主动提供：</p>
+<ul>
+<li>关键状态的断言接口（<code>assert property</code>）</li>
+<li>统一的错误&#x2F;中断上报</li>
+<li>扫描使能、测试模式端口</li>
+<li>可观测的计数器与状态寄存器</li>
+</ul>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 综合时保留，便于波形调试</span><br><span class="line">(* mark_debug = &quot;true&quot; *) logic [7:0] dbg_state;</span><br></pre></td></tr></table></figure>
+
+<h2 id="附：提交前自查"><a href="#附：提交前自查" class="headerlink" title="附：提交前自查"></a>附：提交前自查</h2><ul>
+<li><input disabled="" type="checkbox"> lint 零 error，warning 逐条确认</li>
+<li><input disabled="" type="checkbox"> 没有 latch，没有组合环</li>
+<li><input disabled="" type="checkbox"> 所有时序逻辑使用非阻塞赋值</li>
+<li><input disabled="" type="checkbox"> 时钟&#x2F;复位未经过组合逻辑</li>
+<li><input disabled="" type="checkbox"> 跨时钟域路径全部同步并有约束</li>
+<li><input disabled="" type="checkbox"> 位宽、符号、移位量检查通过</li>
+<li><input disabled="" type="checkbox"> 状态机有 default 和非法状态处理</li>
+<li><input disabled="" type="checkbox"> 复位值和复位释放顺序符合规格</li>
+<li><input disabled="" type="checkbox"> 综合后 WNS&#x2F;TNS 在预算内，无意外 critical path</li>
+</ul>
+<p>这些规则并不高深，难的是在进度压力下仍然坚持。RTL 是整条流程的源头，源头上的每一次妥协，后面都要用成倍的时间偿还。</p>
+]]></content>
+      <categories>
+        <category>RTL设计</category>
+      </categories>
+      <tags>
+        <tag>综合</tag>
+        <tag>Verilog</tag>
+        <tag>SystemVerilog</tag>
+        <tag>编码规范</tag>
+      </tags>
+  </entry>
+</search>

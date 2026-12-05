@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>跨时钟域（CDC）设计：同步器、握手与异步FIFO · Wei&#39;s Silicon Notes</title>
+<meta name="description" content="从亚稳态的物理原因出发，整理单比特同步、脉冲同步、握手协议和异步 FIFO 的写法与约束，附一份 CDC 检查清单。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/2026/11/clock-domain-crossing/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="page-post">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <article class="post">
+  <header class="post-header wrap-narrow">
+    <a class="back-link" href="/">← 返回首页</a>
+    <div class="post-meta post-meta-lg">
+      <time datetime="2026-11-16T12:40:00.000Z">2026-11-16</time>
+      <span class="meta-sep">/</span>
+      <a class="post-cat" href="/categories/%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%B3%95/">设计方法</a><a class="post-cat" href="/categories/%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%B3%95/CDC/">CDC</a>
+      <span class="meta-sep">/</span>
+      <span>14 分钟阅读</span>
+    </div>
+    <h1>跨时钟域（CDC）设计：同步器、握手与异步FIFO</h1>
+    
+    <div class="post-tags">
+      <a class="chip" href="/tags/CDC/">#CDC</a><a class="chip" href="/tags/%E4%BA%9A%E7%A8%B3%E6%80%81/">#亚稳态</a><a class="chip" href="/tags/%E5%BC%82%E6%AD%A5FIFO/">#异步FIFO</a><a class="chip" href="/tags/Verilog/">#Verilog</a>
+    </div>
+    
+  </header>
+
+  
+  <div class="post-layout wrap">
+    <div class="post-content">
+      <p>只要设计里有两个不同源的时钟，就一定有跨时钟域路径。CDC 问题的可怕之处在于：<strong>仿真大概率是对的，硅片上偶尔是错的</strong>。而“偶尔”意味着复现困难、定位昂贵。</p>
+<p>这篇笔记整理 CDC 的成因、常用结构和约束方法，重点放在能直接落地的 RTL 模板。</p>
+<span id="more"></span>
+
+<h2 id="亚稳态：不是“没同步好”，而是物理规律"><a href="#亚稳态：不是“没同步好”，而是物理规律" class="headerlink" title="亚稳态：不是“没同步好”，而是物理规律"></a>亚稳态：不是“没同步好”，而是物理规律</h2><p>当触发器的 D 端在时钟沿附近的建立&#x2F;保持窗口内发生变化，输出可能进入一个既非 0 也非 1 的中间电平，并在一段时间后随机稳定到某一侧。这就是<strong>亚稳态（metastability）</strong>。</p>
+<p>关键结论：</p>
+<ul>
+<li>亚稳态<strong>无法被完全消除</strong>，只能把它的平均无故障时间（MTBF）提高到可接受的水平</li>
+<li>两级同步器能把 MTBF 从“几年一次”提升到“几千年一次”</li>
+<li>同步器只保证<strong>稳定</strong>，不保证<strong>数据不丢</strong>；多比特数据还会遇到<strong>一致性</strong>问题</li>
+</ul>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">异步输入 ──► [FF1] ──► [FF2] ──► 同步后的信号</span><br><span class="line">              ▲        ▲</span><br><span class="line">             clk      clk        （同一目的时钟域）</span><br></pre></td></tr></table></figure>
+
+<h2 id="单比特电平同步器"><a href="#单比特电平同步器" class="headerlink" title="单比特电平同步器"></a>单比特电平同步器</h2><p>最基础的结构是两级（或三级）触发器串联：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br></pre></td><td class="code"><pre><span class="line">module cdc_sync #(</span><br><span class="line">  parameter int STAGES = 2</span><br><span class="line">) (</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  input  logic d_async,</span><br><span class="line">  output logic q_sync</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [STAGES-1:0] sync_q;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_q &lt;= &#x27;0;</span><br><span class="line">    else             sync_q &lt;= &#123;sync_q[STAGES-2:0], d_async&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign q_sync = sync_q[STAGES-1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li><code>ASYNC_REG</code> 属性告诉综合&#x2F;布局工具把这几级触发器放在一起，减少布线延迟和亚稳态传播</li>
+<li>同步器<strong>只能同步单比特电平信号</strong>，且该信号在目的时钟域至少稳定若干个周期</li>
+<li>不要把同步器用在多比特总线上，也不要在同步器前加组合逻辑</li>
+</ul>
+<blockquote>
+<p>常见错误：把 <code>bus[7:0]</code> 的每一位分别打两拍，然后直接使用。由于各位的布线延迟不同，目的域可能采到一个“半新半旧”的值。这种错误在仿真里几乎看不出来。</p>
+</blockquote>
+<h2 id="脉冲同步：把单周期脉冲搬到另一个时钟域"><a href="#脉冲同步：把单周期脉冲搬到另一个时钟域" class="headerlink" title="脉冲同步：把单周期脉冲搬到另一个时钟域"></a>脉冲同步：把单周期脉冲搬到另一个时钟域</h2><p>如果源域给的是一个单周期脉冲，直接打两拍会丢失（目的时钟可能根本采不到）。常用做法是<strong>翻转同步（toggle synchronizer）</strong>：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br></pre></td><td class="code"><pre><span class="line">module cdc_pulse_sync (</span><br><span class="line">  input  logic clk_src,</span><br><span class="line">  input  logic rst_src_n,</span><br><span class="line">  input  logic pulse_src,</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  output logic pulse_dst</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  // 源域：每个输入脉冲翻转一次</span><br><span class="line">  logic toggle_src;</span><br><span class="line">  always_ff @(posedge clk_src or negedge rst_src_n) begin</span><br><span class="line">    if (!rst_src_n)     toggle_src &lt;= 1&#x27;b0;</span><br><span class="line">    else if (pulse_src) toggle_src &lt;= ~toggle_src;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 目的域：两级同步后做边沿检测</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [2:0] sync_dst;</span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_dst &lt;= &#x27;0;</span><br><span class="line">    else             sync_dst &lt;= &#123;sync_dst[1:0], toggle_src&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign pulse_dst = sync_dst[2] ^ sync_dst[1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>限制：</p>
+<ul>
+<li>输入脉冲之间的间隔必须大于目的时钟域的同步延迟（通常 ≥ 2~3 个目的时钟周期）</li>
+<li>如果脉冲可能背靠背到来，需要加握手或 FIFO，而不是简单翻转</li>
+</ul>
+<h2 id="多比特数据：三种可靠结构"><a href="#多比特数据：三种可靠结构" class="headerlink" title="多比特数据：三种可靠结构"></a>多比特数据：三种可靠结构</h2><h3 id="1-握手（handshake）"><a href="#1-握手（handshake）" class="headerlink" title="1. 握手（handshake）"></a>1. 握手（handshake）</h3><p>源域把数据放稳，发 <code>req</code>；目的域同步 <code>req</code> 后采样数据，回 <code>ack</code>；源域同步 <code>ack</code> 后撤销 <code>req</code>。</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br></pre></td><td class="code"><pre><span class="line">// 源域（简化）</span><br><span class="line">logic        req_q;</span><br><span class="line">logic [31:0] data_q;</span><br><span class="line"></span><br><span class="line">always_ff @(posedge clk_src or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">    data_q &lt;= &#x27;0;</span><br><span class="line">  end else if (send &amp;&amp; !req_q) begin</span><br><span class="line">    data_q &lt;= payload;</span><br><span class="line">    req_q  &lt;= 1&#x27;b1;</span><br><span class="line">  end else if (ack_sync) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">  end</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>特点：</p>
+<ul>
+<li>数据在 <code>req</code> 有效期间保持稳定，目的域可以安全采样</li>
+<li>吞吐率受往返延迟限制，适合低频、控制类传输</li>
+<li>必须保证 <code>req</code>&#x2F;<code>ack</code> 各自经过同步器，且状态机不会死锁</li>
+</ul>
+<h3 id="2-异步-FIFO"><a href="#2-异步-FIFO" class="headerlink" title="2. 异步 FIFO"></a>2. 异步 FIFO</h3><p>这是高吞吐跨时钟域的标准答案：双端口存储器 + 格雷码读写指针 + 同步器。</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">写域                              读域</span><br><span class="line">wptr (binary) ──► gray ──► [同步] ──► 读侧空判断</span><br><span class="line">wdata ─────────► RAM ──────────────► rdata</span><br><span class="line">                                  rptr (binary) ──► gray ──► [同步] ──► 写侧满判断</span><br></pre></td></tr></table></figure>
+
+<p>为什么用格雷码？因为相邻两个指针值只有 1 位变化，跨域同步时最多出现“旧值或新值”，不会出现多个位同时跳变导致的错误组合。</p>
+<p>一个最小的异步 FIFO 骨架：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br><span class="line">38</span><br><span class="line">39</span><br><span class="line">40</span><br><span class="line">41</span><br><span class="line">42</span><br><span class="line">43</span><br><span class="line">44</span><br><span class="line">45</span><br><span class="line">46</span><br><span class="line">47</span><br><span class="line">48</span><br><span class="line">49</span><br><span class="line">50</span><br><span class="line">51</span><br><span class="line">52</span><br><span class="line">53</span><br><span class="line">54</span><br><span class="line">55</span><br><span class="line">56</span><br><span class="line">57</span><br><span class="line">58</span><br><span class="line">59</span><br><span class="line">60</span><br><span class="line">61</span><br><span class="line">62</span><br><span class="line">63</span><br><span class="line">64</span><br><span class="line">65</span><br><span class="line">66</span><br><span class="line">67</span><br><span class="line">68</span><br><span class="line">69</span><br><span class="line">70</span><br><span class="line">71</span><br><span class="line">72</span><br><span class="line">73</span><br><span class="line">74</span><br><span class="line">75</span><br><span class="line">76</span><br><span class="line">77</span><br><span class="line">78</span><br><span class="line">79</span><br><span class="line">80</span><br><span class="line">81</span><br><span class="line">82</span><br><span class="line">83</span><br><span class="line">84</span><br><span class="line">85</span><br><span class="line">86</span><br><span class="line">87</span><br><span class="line">88</span><br><span class="line">89</span><br></pre></td><td class="code"><pre><span class="line">module async_fifo #(</span><br><span class="line">  parameter int WIDTH = 32,</span><br><span class="line">  parameter int DEPTH = 16,               // 2 的幂</span><br><span class="line">  parameter int AW    = $clog2(DEPTH)</span><br><span class="line">) (</span><br><span class="line">  input  logic             wclk,</span><br><span class="line">  input  logic             wrst_n,</span><br><span class="line">  input  logic             winc,</span><br><span class="line">  input  logic [WIDTH-1:0] wdata,</span><br><span class="line">  output logic             wfull,</span><br><span class="line"></span><br><span class="line">  input  logic             rclk,</span><br><span class="line">  input  logic             rrst_n,</span><br><span class="line">  input  logic             rinc,</span><br><span class="line">  output logic [WIDTH-1:0] rdata,</span><br><span class="line">  output logic             rempty</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  localparam int PW = AW + 1;             // 多一位用于区分满/空</span><br><span class="line"></span><br><span class="line">  logic [WIDTH-1:0] mem [DEPTH];</span><br><span class="line">  logic [PW-1:0]    wbin, wgray, rbin, rgray;</span><br><span class="line">  logic [PW-1:0]    wgray_sync, rgray_sync;</span><br><span class="line"></span><br><span class="line">  // ---- 写域 ----</span><br><span class="line">  wire [PW-1:0] wbin_nxt  = wbin + (winc &amp; ~wfull);</span><br><span class="line">  wire [PW-1:0] wgray_nxt = (wbin_nxt &gt;&gt; 1) ^ wbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      wbin  &lt;= &#x27;0;</span><br><span class="line">      wgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wbin  &lt;= wbin_nxt;</span><br><span class="line">      wgray &lt;= wgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk) begin</span><br><span class="line">    if (winc &amp;&amp; !wfull) mem[wbin[AW-1:0]] &lt;= wdata;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 读指针同步到写域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] rgray_wsync1, rgray_wsync2;</span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      rgray_wsync1 &lt;= &#x27;0;</span><br><span class="line">      rgray_wsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rgray_wsync1 &lt;= rgray;</span><br><span class="line">      rgray_wsync2 &lt;= rgray_wsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 满：高两位相反，其余位相同</span><br><span class="line">  assign wfull = (wgray_nxt == &#123;~rgray_wsync2[PW-1:PW-2], rgray_wsync2[PW-3:0]&#125;);</span><br><span class="line"></span><br><span class="line">  // ---- 读域 ----</span><br><span class="line">  wire [PW-1:0] rbin_nxt  = rbin + (rinc &amp; ~rempty);</span><br><span class="line">  wire [PW-1:0] rgray_nxt = (rbin_nxt &gt;&gt; 1) ^ rbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      rbin  &lt;= &#x27;0;</span><br><span class="line">      rgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rbin  &lt;= rbin_nxt;</span><br><span class="line">      rgray &lt;= rgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign rdata  = mem[rbin[AW-1:0]];</span><br><span class="line"></span><br><span class="line">  // 写指针同步到读域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] wgray_rsync1, wgray_rsync2;</span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      wgray_rsync1 &lt;= &#x27;0;</span><br><span class="line">      wgray_rsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wgray_rsync1 &lt;= wgray;</span><br><span class="line">      wgray_rsync2 &lt;= wgray_rsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 空：读写格雷码完全相同</span><br><span class="line">  assign rempty = (rgray_nxt == wgray_rsync2);</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>这段代码为了篇幅做了简化，工程使用前至少还要确认：</p>
+<ul>
+<li>存储体是双端口 RAM，读写同地址行为已定义</li>
+<li>复位释放是同步的，且两个域可以独立复位</li>
+<li>满&#x2F;空判断使用的是<strong>下一拍</strong>指针，避免组合逻辑回环</li>
+<li>格雷码只在指针按顺序递增时成立，不能有跳转或回退</li>
+</ul>
+<h3 id="3-多比特-MUX-同步（recirculation-mux）"><a href="#3-多比特-MUX-同步（recirculation-mux）" class="headerlink" title="3. 多比特 MUX 同步（recirculation mux）"></a>3. 多比特 MUX 同步（recirculation mux）</h3><p>适用于“配置类”多比特数据：数据保持稳定，等同步后的选通信号到达再切换。结构上比 FIFO 简单，但吞吐率低、延迟大，不适合流式数据。</p>
+<h2 id="约束怎么写"><a href="#约束怎么写" class="headerlink" title="约束怎么写"></a>约束怎么写</h2><p>CDC 路径的约束目标不是“满足某个频率”，而是<strong>告诉工具这条路径不需要按单周期 timing 检查，同时限制布线延迟</strong>。</p>
+<figure class="highlight tcl"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 慢速控制信号，两级同步，不按周期检查</span></span><br><span class="line">set_false_path -from [get_clocks clk_a] -to [get_clocks clk_b]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 多比特数据总线：限制最大延迟，避免位间偏斜过大</span></span><br><span class="line">set_max_delay <span class="number">2.0</span> -datapath_only \</span><br><span class="line">  -from [get_cells src_reg*] -to [get_cells dst_sync_reg*]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 异步 FIFO 的格雷码指针</span></span><br><span class="line">set_max_delay <span class="number">1.5</span> -datapath_only \</span><br><span class="line">  -from [get_clocks clk_w] -to [get_clocks clk_r]</span><br></pre></td></tr></table></figure>
+
+<p>原则：</p>
+<ul>
+<li>对<strong>同步器输入</strong>使用 <code>set_false_path</code>（或 <code>set_clock_groups -asynchronous</code>）</li>
+<li>对<strong>多比特数据</strong>使用 <code>set_max_delay -datapath_only</code>，而不是简单 false path</li>
+<li>同步器之间不要再插组合逻辑</li>
+<li>用 CDC 工具（SpyGlass CDC、Questa CDC、VC CDC）做结构检查，不要只靠 STA</li>
+</ul>
+<h2 id="CDC-检查清单"><a href="#CDC-检查清单" class="headerlink" title="CDC 检查清单"></a>CDC 检查清单</h2><ul>
+<li><input disabled="" type="checkbox"> 每个时钟域都有明确的时钟定义和频率</li>
+<li><input disabled="" type="checkbox"> 所有跨域单比特信号都经过 ≥ 2 级同步器</li>
+<li><input disabled="" type="checkbox"> 多比特数据没有逐位同步，使用了握手 &#x2F; FIFO &#x2F; MUX 同步</li>
+<li><input disabled="" type="checkbox"> 同步器使用 <code>ASYNC_REG</code>，布局时被约束在一起</li>
+<li><input disabled="" type="checkbox"> 跨域信号在源域保持稳定足够长时间</li>
+<li><input disabled="" type="checkbox"> 复位释放经过同步，且各域复位顺序有文档</li>
+<li><input disabled="" type="checkbox"> 异步 FIFO 的深度、格雷码、满&#x2F;空逻辑经过形式验证</li>
+<li><input disabled="" type="checkbox"> CDC 工具报告为零违例，每条 waiver 都有理由</li>
+<li><input disabled="" type="checkbox"> 跨域路径有对应的 SDC 约束，STA 中没有“意外通过”的路径</li>
+</ul>
+<p>CDC 做得好不好，往往不体现在功能仿真里，而体现在<strong>流片后的良率、偶发死机和无法复现的现场问题</strong>里。把同步器写规范、把约束写清楚，是性价比最高的一笔投入。</p>
+
+
+      <div class="post-end">
+        <span class="mono">// end of note</span>
+        <div class="post-end-line"></div>
+      </div>
+
+      <nav class="post-nav" aria-label="文章导航">
+        
+        <a class="post-nav-item prev" href="/2026/11/setup-hold-time/">
+          <span class="post-nav-label">← 上一篇</span>
+          <span class="post-nav-title">建立时间与保持时间：把时序路径算明白</span>
+        </a>
+        
+        
+        <a class="post-nav-item next" href="/2026/11/synthesizable-verilog/">
+          <span class="post-nav-label">下一篇 →</span>
+          <span class="post-nav-title">可综合Verilog的十条规则</span>
+        </a>
+        
+      </nav>
+    </div>
+
+    
+    <aside class="post-toc">
+      <div class="toc-inner">
+        <p class="toc-title mono">CONTENTS</p>
+        <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%9A%E7%A8%B3%E6%80%81%EF%BC%9A%E4%B8%8D%E6%98%AF%E2%80%9C%E6%B2%A1%E5%90%8C%E6%AD%A5%E5%A5%BD%E2%80%9D%EF%BC%8C%E8%80%8C%E6%98%AF%E7%89%A9%E7%90%86%E8%A7%84%E5%BE%8B"><span class="toc-text">亚稳态：不是“没同步好”，而是物理规律</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8D%95%E6%AF%94%E7%89%B9%E7%94%B5%E5%B9%B3%E5%90%8C%E6%AD%A5%E5%99%A8"><span class="toc-text">单比特电平同步器</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%84%89%E5%86%B2%E5%90%8C%E6%AD%A5%EF%BC%9A%E6%8A%8A%E5%8D%95%E5%91%A8%E6%9C%9F%E8%84%89%E5%86%B2%E6%90%AC%E5%88%B0%E5%8F%A6%E4%B8%80%E4%B8%AA%E6%97%B6%E9%92%9F%E5%9F%9F"><span class="toc-text">脉冲同步：把单周期脉冲搬到另一个时钟域</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%A4%9A%E6%AF%94%E7%89%B9%E6%95%B0%E6%8D%AE%EF%BC%9A%E4%B8%89%E7%A7%8D%E5%8F%AF%E9%9D%A0%E7%BB%93%E6%9E%84"><span class="toc-text">多比特数据：三种可靠结构</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E6%8F%A1%E6%89%8B%EF%BC%88handshake%EF%BC%89"><span class="toc-text">1. 握手（handshake）</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-%E5%BC%82%E6%AD%A5-FIFO"><span class="toc-text">2. 异步 FIFO</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E5%A4%9A%E6%AF%94%E7%89%B9-MUX-%E5%90%8C%E6%AD%A5%EF%BC%88recirculation-mux%EF%BC%89"><span class="toc-text">3. 多比特 MUX 同步（recirculation mux）</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%BA%A6%E6%9D%9F%E6%80%8E%E4%B9%88%E5%86%99"><span class="toc-text">约束怎么写</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#CDC-%E6%A3%80%E6%9F%A5%E6%B8%85%E5%8D%95"><span class="toc-text">CDC 检查清单</span></a></li></ol>
+      </div>
+    </aside>
+    
+  </div>
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

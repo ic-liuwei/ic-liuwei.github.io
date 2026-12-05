@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>Wei&#39;s Silicon Notes</title>
+<meta name="description" content="记录数字IC设计中的 RTL、时序收敛、跨时钟域与低功耗实践。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/categories/%E6%97%B6%E5%BA%8F%E5%88%86%E6%9E%90/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link is-active" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <section class="wrap page-list">
+  <header class="list-header">
+    <p class="eyebrow"><span class="pulse"></span>// CATEGORY</p>
+    <h1>时序分析</h1>
+    <p class="list-desc">1 篇笔记</p>
+  </header>
+
+  <div class="post-list">
+    
+    <article class="post-card">
+      <a class="post-number mono" href="/2026/11/setup-hold-time/" tabindex="-1">01</a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="2026-11-24T13:10:00.000Z">2026-11-24</time>
+        </div>
+        <h3><a href="/2026/11/setup-hold-time/">建立时间与保持时间：把时序路径算明白</a></h3>
+        <p class="post-excerpt">面试里问“什么是建立时间和保持时间”，大部分人能背出定义；但给一条真实路径，问“这里的 hold 为什么会在先进工艺下变难”，能答清楚的人就少了很多。 这篇笔记从触发器的采样窗口出发，把 setup&amp;#x2F;hold 的检查写成不等式，再用一组具体数字走一遍…</p>
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    
+  </div>
+  <span class="page-number current">1</span>
+</section>
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

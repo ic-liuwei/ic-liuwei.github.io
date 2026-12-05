@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>数字低功耗设计：时钟门控、电源域与UPF · Wei&#39;s Silicon Notes</title>
+<meta name="description" content="从动态功耗与漏电的公式出发，梳理时钟门控、电源门控、隔离、电平转换、状态保持，以及 UPF 在流程中的位置。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/2026/10/low-power-design/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="page-post">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <article class="post">
+  <header class="post-header wrap-narrow">
+    <a class="back-link" href="/">← 返回首页</a>
+    <div class="post-meta post-meta-lg">
+      <time datetime="2026-10-30T11:05:00.000Z">2026-10-30</time>
+      <span class="meta-sep">/</span>
+      <a class="post-cat" href="/categories/%E4%BD%8E%E5%8A%9F%E8%80%97%E8%AE%BE%E8%AE%A1/">低功耗设计</a>
+      <span class="meta-sep">/</span>
+      <span>9 分钟阅读</span>
+    </div>
+    <h1>数字低功耗设计：时钟门控、电源域与UPF</h1>
+    
+    <div class="post-tags">
+      <a class="chip" href="/tags/%E4%BD%8E%E5%8A%9F%E8%80%97/">#低功耗</a><a class="chip" href="/tags/UPF/">#UPF</a><a class="chip" href="/tags/%E6%97%B6%E9%92%9F%E9%97%A8%E6%8E%A7/">#时钟门控</a><a class="chip" href="/tags/DVFS/">#DVFS</a>
+    </div>
+    
+  </header>
+
+  
+  <div class="post-layout wrap">
+    <div class="post-content">
+      <p>功耗不是一个“后端优化项”，而是从架构阶段就必须分配的资源。芯片烫不烫、电池撑多久、封装要不要加散热，往往在 RTL 写完之前就决定了。</p>
+<p>这篇笔记从功耗构成讲起，覆盖数字设计中最常用的低功耗手段，并给出 UPF 的基本写法和检查清单。</p>
+<span id="more"></span>
+
+<h2 id="功耗从哪里来"><a href="#功耗从哪里来" class="headerlink" title="功耗从哪里来"></a>功耗从哪里来</h2><p>CMOS 电路的总功耗可以粗略分成两部分：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">P_total = P_dynamic + P_static</span><br><span class="line">P_dynamic = α · C · V² · f + P_short</span><br><span class="line">P_static  ≈ I_leak · V</span><br></pre></td></tr></table></figure>
+
+<ul>
+<li><strong>动态功耗</strong>：翻转活动率 α、负载电容 C、电压 V、频率 f。注意电压是平方项，因此<strong>降压比降频更有效</strong></li>
+<li><strong>短路功耗</strong>：输入翻转时 PMOS&#x2F;NMOS 同时导通的瞬间电流</li>
+<li><strong>静态功耗（漏电）</strong>：亚阈值漏电、栅氧漏电、结漏电，随工艺先进而占比上升，且对温度极其敏感</li>
+</ul>
+<p>由此得到四条基本策略：</p>
+<ol>
+<li>减少不必要的翻转（时钟门控、数据门控）</li>
+<li>降低翻转的电容（布局优化、减少长线）</li>
+<li>降低电压（DVFS、电源门控）</li>
+<li>减少漏电（多阈值单元、电源门控、体偏置）</li>
+</ol>
+<h2 id="时钟门控：性价比最高的动态功耗优化"><a href="#时钟门控：性价比最高的动态功耗优化" class="headerlink" title="时钟门控：性价比最高的动态功耗优化"></a>时钟门控：性价比最高的动态功耗优化</h2><p>时钟树通常占总动态功耗的 20%~40%。如果一个寄存器在某个周期不需要更新，就没必要给它送时钟。</p>
+<p>综合工具可以自动插入<strong>集成时钟门控单元（ICG, Integrated Clock Gating）</strong>：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">// 综合器通常能识别这种写法并插入 ICG</span><br><span class="line">always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">  if (!rst_n)      data_q &lt;= &#x27;0;</span><br><span class="line">  else if (enable) data_q &lt;= data_d;</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>对应的门控单元：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br></pre></td><td class="code"><pre><span class="line">clk ──────►┌─────────┐</span><br><span class="line">           │   ICG   │──► gclk ──► 寄存器时钟</span><br><span class="line">enable ───►│ E       │</span><br><span class="line">scan_en ──►│ SE      │</span><br><span class="line">           └─────────┘</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li>使用库里的 ICG，不要自己用 <code>and</code> 门搭，否则会有毛刺和时钟树问题</li>
+<li>门控使能要满足时序要求（通常需要在时钟低电平期间稳定）</li>
+<li>门控粒度越细，节省越多，但 ICG 面积、时钟树复杂度和 CTS 难度也越高</li>
+<li>别忘了测试模式：scan enable 要能强制打开时钟</li>
+</ul>
+<h3 id="数据门控与操作数隔离"><a href="#数据门控与操作数隔离" class="headerlink" title="数据门控与操作数隔离"></a>数据门控与操作数隔离</h3><p>当整个数据通路在某模式下不工作时，除了关时钟，还可以阻止数据翻转：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">// 操作数隔离：不使能时把输入钳位，避免组合逻辑无意义翻转</span><br><span class="line">assign mult_a = en ? a : &#x27;0;</span><br><span class="line">assign mult_b = en ? b : &#x27;0;</span><br></pre></td></tr></table></figure>
+
+<p>综合工具也能自动做操作数隔离，但手动写出来意图更明确，也更容易被约束和验证。</p>
+<h2 id="电源门控：用开关切断漏电"><a href="#电源门控：用开关切断漏电" class="headerlink" title="电源门控：用开关切断漏电"></a>电源门控：用开关切断漏电</h2><p>时钟门控省的是动态功耗；要省漏电，必须<strong>断电</strong>。电源门控通过电源开关（power switch）把某个电源域从常开电源上断开。</p>
+<p>这会带来一系列必须配套的电路：</p>
+<table>
+<thead>
+<tr>
+<th>结构</th>
+<th>作用</th>
+<th>不加会怎样</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Isolation cell</td>
+<td>断电域输出钳位到已知电平</td>
+<td>悬空信号传播到常开域，引发短路&#x2F;功能错误</td>
+</tr>
+<tr>
+<td>Level shifter</td>
+<td>不同电压域之间转换电平</td>
+<td>低电压驱动高电压域，噪声容限不足</td>
+</tr>
+<tr>
+<td>Retention register</td>
+<td>断电前保存关键状态</td>
+<td>唤醒后状态丢失，需要重新初始化</td>
+</tr>
+<tr>
+<td>Power switch</td>
+<td>控制域电源通断</td>
+<td>无法真正省漏电</td>
+</tr>
+<tr>
+<td>Always-on buffer</td>
+<td>为常开控制信号提供缓冲</td>
+<td>控制信号随域断电而失效</td>
+</tr>
+</tbody></table>
+<h3 id="隔离策略"><a href="#隔离策略" class="headerlink" title="隔离策略"></a>隔离策略</h3><figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br></pre></td><td class="code"><pre><span class="line">// 概念示意：断电时输出被隔离为 0</span><br><span class="line">// 实际由 UPF 插入 isolation cell，RTL 不需要手写</span><br></pre></td></tr></table></figure>
+
+<p>隔离钳位值要与下游逻辑匹配：如果下游是低有效使能，钳位到 1 可能更安全。这个选择必须在规格里写清楚，不能交给工具默认值。</p>
+<h3 id="状态保持"><a href="#状态保持" class="headerlink" title="状态保持"></a>状态保持</h3><p>Retention register 在主电源断开时由备用电源维持状态。使用时要注意：</p>
+<ul>
+<li>哪些寄存器需要保持（通常只保留控制状态，不保留大数据）</li>
+<li>保存&#x2F;恢复时序（save&#x2F;restore 信号）</li>
+<li>retention 寄存器的面积和漏电开销</li>
+<li>复位后第一次唤醒的初始化流程</li>
+</ul>
+<h2 id="DVFS：按需供给"><a href="#DVFS：按需供给" class="headerlink" title="DVFS：按需供给"></a>DVFS：按需供给</h2><p>动态电压频率调节（DVFS）根据负载切换电压&#x2F;频率档位：</p>
+<ul>
+<li>高性能模式：高电压、高频率</li>
+<li>均衡模式：中等电压&#x2F;频率</li>
+<li>低功耗模式：低电压、低频率</li>
+<li>休眠模式：关时钟、关电源</li>
+</ul>
+<p>实现上需要：</p>
+<ul>
+<li>多个时钟源与无毛刺切换（glitch-free clock mux）</li>
+<li>电压调节器与电源管理单元（PMU）配合</li>
+<li>跨电压域的电平转换</li>
+<li>切换过程中的时序安全（先降频再降压，先升压再升频）</li>
+</ul>
+<h2 id="UPF：把功耗意图写进流程"><a href="#UPF：把功耗意图写进流程" class="headerlink" title="UPF：把功耗意图写进流程"></a>UPF：把功耗意图写进流程</h2><p>UPF（Unified Power Format）用 Tcl 描述电源域、电源开关、隔离和保持策略，供综合、PnR、STA、形式验证和仿真共同使用。</p>
+<p>一个最小示例：</p>
+<figure class="highlight tcl"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br><span class="line">33</span><br><span class="line">34</span><br><span class="line">35</span><br><span class="line">36</span><br><span class="line">37</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 定义电源域</span></span><br><span class="line">create_power_domain PD_TOP</span><br><span class="line">create_power_domain PD_GPU -elements &#123;u_gpu&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># 定义电源</span></span><br><span class="line">create_supply_port VDD</span><br><span class="line">create_supply_port VDD_GPU</span><br><span class="line">create_supply_net  VDD</span><br><span class="line">create_supply_net  VDD_GPU</span><br><span class="line">connect_supply_net VDD     -ports &#123;VDD&#125;</span><br><span class="line">connect_supply_net VDD_GPU -ports &#123;VDD_GPU&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># GPU 域可断电</span></span><br><span class="line">set_domain_supply_net PD_GPU \</span><br><span class="line">  -primary_power_net VDD_GPU \</span><br><span class="line">  -primary_ground_net VSS</span><br><span class="line"></span><br><span class="line">create_power_switch sw_gpu \</span><br><span class="line">  -domain PD_GPU \</span><br><span class="line">  -input_supply_port  &#123;vin  VDD&#125; \</span><br><span class="line">  -output_supply_port &#123;vout VDD_GPU&#125; \</span><br><span class="line">  -control_port       &#123;sleep pwr_en&#125; \</span><br><span class="line">  -on_state          &#123;on vout &#123;vin &amp;&amp; !sleep&#125;&#125; \</span><br><span class="line">  -off_state         &#123;off &#123;sleep&#125;&#125;</span><br><span class="line"></span><br><span class="line"><span class="comment"># 隔离：GPU 输出在断电时钳位为 0</span></span><br><span class="line">set_isolation iso_gpu \</span><br><span class="line">  -domain PD_GPU \</span><br><span class="line">  -isolation_power_net VDD \</span><br><span class="line">  -clamp_value <span class="number">0</span> \</span><br><span class="line">  -applies_to outputs</span><br><span class="line"></span><br><span class="line"><span class="comment"># 保持：关键控制寄存器</span></span><br><span class="line">set_retention ret_gpu \</span><br><span class="line">  -domain PD_GPU \</span><br><span class="line">  -retention_power_net VDD \</span><br><span class="line">  -elements &#123;u_gpu/u_ctrl/*_reg*&#125;</span><br></pre></td></tr></table></figure>
+
+<p>UPF 的常见坑：</p>
+<ul>
+<li>电源域边界与 RTL 层次不一致，后期改动代价大</li>
+<li>隔离单元的方向&#x2F;位置错误，导致断电域仍有信号驱动常开域</li>
+<li>电平转换遗漏，仿真通过但硅片上噪声容限不足</li>
+<li>电源开关的控制信号本身在断电域里，形成“自己关自己”的死锁</li>
+<li>UPF 与 SDC 的时钟&#x2F;电源模式没有对齐，签核覆盖不全</li>
+</ul>
+<h2 id="功耗分析与验证"><a href="#功耗分析与验证" class="headerlink" title="功耗分析与验证"></a>功耗分析与验证</h2><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>方法</th>
+<th>输出</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RTL</td>
+<td>活动率仿真 + 功耗估算</td>
+<td>模块级功耗预算</td>
+</tr>
+<tr>
+<td>综合</td>
+<td>门级功耗报告</td>
+<td>动态&#x2F;漏电分解</td>
+</tr>
+<tr>
+<td>PnR</td>
+<td>带寄生参数的功耗分析</td>
+<td>IR-drop、EM、热点</td>
+</tr>
+<tr>
+<td>签核</td>
+<td>多模式、多 corner 分析</td>
+<td>峰值电流、平均功耗、热图</td>
+</tr>
+</tbody></table>
+<p>关键点：</p>
+<ul>
+<li><strong>活动率（switching activity）</strong> 必须来自真实场景的仿真向量，拍脑袋的默认值没有意义</li>
+<li>要区分典型、峰值和低功耗模式</li>
+<li>峰值电流决定电源网络和封装，平均值决定散热</li>
+<li>低功耗模式的进出流程也要验证，不能只测稳态</li>
+</ul>
+<h2 id="低功耗检查清单"><a href="#低功耗检查清单" class="headerlink" title="低功耗检查清单"></a>低功耗检查清单</h2><ul>
+<li><input disabled="" type="checkbox"> 每个模块都有功耗预算，且分解到时钟、组合逻辑、存储</li>
+<li><input disabled="" type="checkbox"> 时钟门控覆盖率高，ICG 使能时序正确</li>
+<li><input disabled="" type="checkbox"> 不使用组合逻辑自建时钟门控</li>
+<li><input disabled="" type="checkbox"> 电源域划分与 RTL 层次一致，边界有文档</li>
+<li><input disabled="" type="checkbox"> 每个断电域的输出都有隔离，钳位值经过确认</li>
+<li><input disabled="" type="checkbox"> 跨电压域的信号都有电平转换</li>
+<li><input disabled="" type="checkbox"> 需要保持的状态已列出，retention 控制时序正确</li>
+<li><input disabled="" type="checkbox"> 电源开关控制信号来自常开域</li>
+<li><input disabled="" type="checkbox"> DVFS 切换顺序和时钟切换无毛刺</li>
+<li><input disabled="" type="checkbox"> 功耗验证覆盖典型&#x2F;峰值&#x2F;低功耗&#x2F;唤醒场景</li>
+<li><input disabled="" type="checkbox"> UPF 与 SDC 的模式、corner 对齐</li>
+</ul>
+<p>低功耗设计的核心不是“多加几个门控”，而是<strong>把功耗当成功能来设计、验证和签核</strong>。一个没有验证过的低功耗模式，和不存在没有区别——甚至更危险，因为你会以为它省了电。</p>
+
+
+      <div class="post-end">
+        <span class="mono">// end of note</span>
+        <div class="post-end-line"></div>
+      </div>
+
+      <nav class="post-nav" aria-label="文章导航">
+        
+        <a class="post-nav-item prev" href="/2026/11/synthesizable-verilog/">
+          <span class="post-nav-label">← 上一篇</span>
+          <span class="post-nav-title">可综合Verilog的十条规则</span>
+        </a>
+        
+        
+        <a class="post-nav-item next" href="/2026/10/ic-design-roadmap/">
+          <span class="post-nav-label">下一篇 →</span>
+          <span class="post-nav-title">数字IC设计入门路线：从电路基础到第一个流片项目</span>
+        </a>
+        
+      </nav>
+    </div>
+
+    
+    <aside class="post-toc">
+      <div class="toc-inner">
+        <p class="toc-title mono">CONTENTS</p>
+        <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8A%9F%E8%80%97%E4%BB%8E%E5%93%AA%E9%87%8C%E6%9D%A5"><span class="toc-text">功耗从哪里来</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%97%B6%E9%92%9F%E9%97%A8%E6%8E%A7%EF%BC%9A%E6%80%A7%E4%BB%B7%E6%AF%94%E6%9C%80%E9%AB%98%E7%9A%84%E5%8A%A8%E6%80%81%E5%8A%9F%E8%80%97%E4%BC%98%E5%8C%96"><span class="toc-text">时钟门控：性价比最高的动态功耗优化</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%95%B0%E6%8D%AE%E9%97%A8%E6%8E%A7%E4%B8%8E%E6%93%8D%E4%BD%9C%E6%95%B0%E9%9A%94%E7%A6%BB"><span class="toc-text">数据门控与操作数隔离</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%94%B5%E6%BA%90%E9%97%A8%E6%8E%A7%EF%BC%9A%E7%94%A8%E5%BC%80%E5%85%B3%E5%88%87%E6%96%AD%E6%BC%8F%E7%94%B5"><span class="toc-text">电源门控：用开关切断漏电</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E9%9A%94%E7%A6%BB%E7%AD%96%E7%95%A5"><span class="toc-text">隔离策略</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E7%8A%B6%E6%80%81%E4%BF%9D%E6%8C%81"><span class="toc-text">状态保持</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#DVFS%EF%BC%9A%E6%8C%89%E9%9C%80%E4%BE%9B%E7%BB%99"><span class="toc-text">DVFS：按需供给</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#UPF%EF%BC%9A%E6%8A%8A%E5%8A%9F%E8%80%97%E6%84%8F%E5%9B%BE%E5%86%99%E8%BF%9B%E6%B5%81%E7%A8%8B"><span class="toc-text">UPF：把功耗意图写进流程</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%8A%9F%E8%80%97%E5%88%86%E6%9E%90%E4%B8%8E%E9%AA%8C%E8%AF%81"><span class="toc-text">功耗分析与验证</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BD%8E%E5%8A%9F%E8%80%97%E6%A3%80%E6%9F%A5%E6%B8%85%E5%8D%95"><span class="toc-text">低功耗检查清单</span></a></li></ol>
+      </div>
+    </aside>
+    
+  </div>
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

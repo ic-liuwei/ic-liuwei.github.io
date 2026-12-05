@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>数字IC设计入门路线：从电路基础到第一个流片项目 · Wei&#39;s Silicon Notes</title>
+<meta name="description" content="一份不贩卖焦虑的数字IC设计学习路线：先学什么、用什么工具、做什么项目、如何判断自己真的学会了。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/2026/10/ic-design-roadmap/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="page-post">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <article class="post">
+  <header class="post-header wrap-narrow">
+    <a class="back-link" href="/">← 返回首页</a>
+    <div class="post-meta post-meta-lg">
+      <time datetime="2026-10-21T00:30:00.000Z">2026-10-21</time>
+      <span class="meta-sep">/</span>
+      <a class="post-cat" href="/categories/%E5%AD%A6%E4%B9%A0%E8%B7%AF%E7%BA%BF/">学习路线</a>
+      <span class="meta-sep">/</span>
+      <span>6 分钟阅读</span>
+    </div>
+    <h1>数字IC设计入门路线：从电路基础到第一个流片项目</h1>
+    
+    <div class="post-tags">
+      <a class="chip" href="/tags/%E5%85%A5%E9%97%A8/">#入门</a><a class="chip" href="/tags/%E5%AD%A6%E4%B9%A0%E8%B7%AF%E7%BA%BF/">#学习路线</a><a class="chip" href="/tags/%E6%B1%82%E8%81%8C/">#求职</a>
+    </div>
+    
+  </header>
+
+  
+  <div class="post-layout wrap">
+    <div class="post-content">
+      <p>网上关于“数字IC怎么入门”的信息不是太少，而是太杂：有人让你先刷完半本模电，有人让你直接上 UVM，还有人告诉你只要会背八股就能找工作。</p>
+<p>这篇笔记给出一条更可执行的路径，假设你有一点电路基础、会一门编程语言，目标是<strong>能独立完成一个小模块从 RTL 到时序收敛的全过程</strong>。</p>
+<span id="more"></span>
+
+<h2 id="先明确方向"><a href="#先明确方向" class="headerlink" title="先明确方向"></a>先明确方向</h2><p>“数字IC设计”内部差异很大，先选一个主攻方向，再补周边：</p>
+<ul>
+<li><strong>前端设计（RTL Design）</strong>：微架构、Verilog&#x2F;SystemVerilog、低功耗、CDC</li>
+<li><strong>功能验证（DV）</strong>：UVM、断言、覆盖率、形式验证</li>
+<li><strong>后端实现（PD）</strong>：综合、PnR、CTS、时序收敛、物理验证</li>
+<li><strong>DFT</strong>：扫描链、ATPG、MBIST、JTAG</li>
+<li><strong>时序&#x2F;签核</strong>：STA、功耗、IR-drop、封装协同</li>
+</ul>
+<p>入门阶段建议以<strong>前端设计</strong>为主线，因为它能把你对电路、协议、工具和时序的理解串起来；验证和后端可以在项目中顺带接触。</p>
+<h2 id="第一阶段：打好电路与工具基础（4-8-周）"><a href="#第一阶段：打好电路与工具基础（4-8-周）" class="headerlink" title="第一阶段：打好电路与工具基础（4~8 周）"></a>第一阶段：打好电路与工具基础（4~8 周）</h2><h3 id="必学内容"><a href="#必学内容" class="headerlink" title="必学内容"></a>必学内容</h3><ol>
+<li><strong>数字电路</strong>：组合逻辑、时序逻辑、触发器、亚稳态、时钟与复位</li>
+<li><strong>CMOS 基础</strong>：MOS 开关模型、传输门、动态&#x2F;静态功耗的来源</li>
+<li><strong>Verilog &#x2F; SystemVerilog</strong>：可综合子集、<code>always_ff</code> &#x2F; <code>always_comb</code>、参数化、状态机</li>
+<li><strong>Linux 与脚本</strong>：命令行、Makefile、Python 或 Tcl 基础</li>
+</ol>
+<h3 id="推荐做法"><a href="#推荐做法" class="headerlink" title="推荐做法"></a>推荐做法</h3><ul>
+<li>用 Verilog 手写并仿真：计数器、UART、SPI、FIFO、仲裁器</li>
+<li>每个模块都写 testbench，不依赖“看一眼波形觉得对”</li>
+<li>学会用 <code>gtkwave</code> &#x2F; Verdi 看波形，能定位到具体信号和周期</li>
+<li>装一套开源工具链（Icarus Verilog + Verilator + Yosys + OpenSTA），理解每一步在做什么</li>
+</ul>
+<blockquote>
+<p>不要一上来就啃 UVM。连 <code>valid/ready</code> 握手都没写清楚，学 UVM 只会记住语法，不会做验证。</p>
+</blockquote>
+<h2 id="第二阶段：完整走一遍前端流程（8-12-周）"><a href="#第二阶段：完整走一遍前端流程（8-12-周）" class="headerlink" title="第二阶段：完整走一遍前端流程（8~12 周）"></a>第二阶段：完整走一遍前端流程（8~12 周）</h2><p>选一个不大不小的项目，比如：</p>
+<ul>
+<li>带 FIFO 的 UART 收发器</li>
+<li>AXI-Lite 从设备 + 寄存器文件</li>
+<li>简单的 DMA 控制器</li>
+<li>图像行缓存 + 3x3 卷积加速器</li>
+<li>RISC-V 五级流水线的最小实现</li>
+</ul>
+<p>项目要求：</p>
+<ol>
+<li>有清晰的规格文档和框图</li>
+<li>RTL 通过 lint（Verilator <code>-Wall</code> 或 Verible）</li>
+<li>有自检查的 testbench 和覆盖率统计</li>
+<li>用 Yosys 综合到门级，跑 OpenSTA 看时序</li>
+<li>写一份 README，说明接口、时序、资源占用和已知限制</li>
+</ol>
+<p>这一步的目的不是“做出一个很酷的芯片”，而是<strong>建立完整的心智模型</strong>：RTL 怎么写、工具怎么读、时序报告怎么看、问题怎么定位。</p>
+<h2 id="第三阶段：补关键专项（持续）"><a href="#第三阶段：补关键专项（持续）" class="headerlink" title="第三阶段：补关键专项（持续）"></a>第三阶段：补关键专项（持续）</h2><h3 id="时序收敛"><a href="#时序收敛" class="headerlink" title="时序收敛"></a>时序收敛</h3><ul>
+<li>理解 setup&#x2F;hold 的不等式，而不是背定义</li>
+<li>会写 SDC：<code>create_clock</code>、<code>set_input_delay</code>、<code>set_false_path</code>、<code>set_multicycle_path</code></li>
+<li>能读懂 WNS&#x2F;TNS、arrival&#x2F;required、clock skew</li>
+<li>知道哪些问题该回 RTL 改，哪些该在后端修</li>
+</ul>
+<h3 id="跨时钟域"><a href="#跨时钟域" class="headerlink" title="跨时钟域"></a>跨时钟域</h3><ul>
+<li>两级同步器、脉冲同步、握手、异步 FIFO</li>
+<li>格雷码指针、满&#x2F;空判断</li>
+<li>CDC 工具报告怎么读，waiver 怎么写</li>
+</ul>
+<h3 id="低功耗"><a href="#低功耗" class="headerlink" title="低功耗"></a>低功耗</h3><ul>
+<li>时钟门控、操作数隔离、电源门控</li>
+<li>isolation &#x2F; level shifter &#x2F; retention 的作用</li>
+<li>UPF 的基本结构和验证方法</li>
+</ul>
+<h3 id="验证"><a href="#验证" class="headerlink" title="验证"></a>验证</h3><ul>
+<li>SystemVerilog 断言（SVA）</li>
+<li>受约束随机测试</li>
+<li>功能覆盖率与代码覆盖率</li>
+<li>形式验证的基本概念（等价性、属性检查）</li>
+</ul>
+<h2 id="第四阶段：面向流片与求职"><a href="#第四阶段：面向流片与求职" class="headerlink" title="第四阶段：面向流片与求职"></a>第四阶段：面向流片与求职</h2><h3 id="项目怎么讲"><a href="#项目怎么讲" class="headerlink" title="项目怎么讲"></a>项目怎么讲</h3><p>面试官关心的不是你用了多少工具，而是：</p>
+<ul>
+<li>你为什么这样划分模块？</li>
+<li>关键路径在哪里？怎么优化？</li>
+<li>遇到过什么 bug？怎么定位的？</li>
+<li>如果频率提高 20%，你会改哪里？</li>
+<li>你的验证怎么证明“测全了”？</li>
+</ul>
+<p>准备一个<strong>能讲 15 分钟</strong>的项目，比列十个“参与过”的项目更有价值。</p>
+<h3 id="常见知识盲区"><a href="#常见知识盲区" class="headerlink" title="常见知识盲区"></a>常见知识盲区</h3><ul>
+<li>亚稳态的 MTBF 与同步级数的关系</li>
+<li>异步 FIFO 为什么用格雷码，深度怎么算</li>
+<li>setup 和 hold 分别在哪个 corner 检查</li>
+<li>时钟门控为什么不能用普通与门</li>
+<li>复位同步器的作用和实现</li>
+<li>扫描链对时序和面积的影响</li>
+<li>什么是 IR-drop，为什么峰值电流重要</li>
+</ul>
+<h2 id="学习资源怎么选"><a href="#学习资源怎么选" class="headerlink" title="学习资源怎么选"></a>学习资源怎么选</h2><table>
+<thead>
+<tr>
+<th>类型</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>教材</td>
+<td>《数字集成电路：电路、系统与设计》打基础；《CMOS超大规模集成电路设计》查漏补缺</td>
+</tr>
+<tr>
+<td>规范</td>
+<td>先读 AMBA AXI&#x2F;APB 的握手与响应规则，再读你项目用到的协议</td>
+</tr>
+<tr>
+<td>工具</td>
+<td>开源链路先跑通，再接触商用工具；理解概念比记菜单重要</td>
+</tr>
+<tr>
+<td>社区</td>
+<td>看开源 IP 的 RTL 和验证环境，比只看教程有效</td>
+</tr>
+<tr>
+<td>实践</td>
+<td>每学一个概念，写一个最小可仿真、可综合的例子</td>
+</tr>
+</tbody></table>
+<h2 id="如何判断自己真的学会了"><a href="#如何判断自己真的学会了" class="headerlink" title="如何判断自己真的学会了"></a>如何判断自己真的学会了</h2><p>不是“看过视频”，也不是“能背定义”，而是能独立回答：</p>
+<ul>
+<li>给我一个需求，我能画出微架构并说明取舍</li>
+<li>给我一段 RTL，我能指出可综合性、CDC、时序风险</li>
+<li>给我一份时序报告，我能定位关键路径并给出修复方案</li>
+<li>给我一个 bug，我能设计实验缩小范围，而不是随机改代码</li>
+</ul>
+<h2 id="最后"><a href="#最后" class="headerlink" title="最后"></a>最后</h2><p>数字 IC 是一个<strong>反馈很慢</strong>的行业：一次流片几个月，一个问题可能几百万。也正因为如此，严谨的工程习惯比聪明更重要。</p>
+<p>从一个小模块开始，把它做完整、做干净、讲清楚。你不需要一开始就懂整个芯片，但你需要知道<strong>自己负责的那一部分，为什么是对的</strong>。</p>
+
+
+      <div class="post-end">
+        <span class="mono">// end of note</span>
+        <div class="post-end-line"></div>
+      </div>
+
+      <nav class="post-nav" aria-label="文章导航">
+        
+        <a class="post-nav-item prev" href="/2026/10/low-power-design/">
+          <span class="post-nav-label">← 上一篇</span>
+          <span class="post-nav-title">数字低功耗设计：时钟门控、电源域与UPF</span>
+        </a>
+        
+        
+      </nav>
+    </div>
+
+    
+    <aside class="post-toc">
+      <div class="toc-inner">
+        <p class="toc-title mono">CONTENTS</p>
+        <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%85%88%E6%98%8E%E7%A1%AE%E6%96%B9%E5%90%91"><span class="toc-text">先明确方向</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E4%B8%80%E9%98%B6%E6%AE%B5%EF%BC%9A%E6%89%93%E5%A5%BD%E7%94%B5%E8%B7%AF%E4%B8%8E%E5%B7%A5%E5%85%B7%E5%9F%BA%E7%A1%80%EF%BC%884-8-%E5%91%A8%EF%BC%89"><span class="toc-text">第一阶段：打好电路与工具基础（4~8 周）</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%BF%85%E5%AD%A6%E5%86%85%E5%AE%B9"><span class="toc-text">必学内容</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%8E%A8%E8%8D%90%E5%81%9A%E6%B3%95"><span class="toc-text">推荐做法</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E4%BA%8C%E9%98%B6%E6%AE%B5%EF%BC%9A%E5%AE%8C%E6%95%B4%E8%B5%B0%E4%B8%80%E9%81%8D%E5%89%8D%E7%AB%AF%E6%B5%81%E7%A8%8B%EF%BC%888-12-%E5%91%A8%EF%BC%89"><span class="toc-text">第二阶段：完整走一遍前端流程（8~12 周）</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E4%B8%89%E9%98%B6%E6%AE%B5%EF%BC%9A%E8%A1%A5%E5%85%B3%E9%94%AE%E4%B8%93%E9%A1%B9%EF%BC%88%E6%8C%81%E7%BB%AD%EF%BC%89"><span class="toc-text">第三阶段：补关键专项（持续）</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E6%97%B6%E5%BA%8F%E6%94%B6%E6%95%9B"><span class="toc-text">时序收敛</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E8%B7%A8%E6%97%B6%E9%92%9F%E5%9F%9F"><span class="toc-text">跨时钟域</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E4%BD%8E%E5%8A%9F%E8%80%97"><span class="toc-text">低功耗</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E9%AA%8C%E8%AF%81"><span class="toc-text">验证</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E7%AC%AC%E5%9B%9B%E9%98%B6%E6%AE%B5%EF%BC%9A%E9%9D%A2%E5%90%91%E6%B5%81%E7%89%87%E4%B8%8E%E6%B1%82%E8%81%8C"><span class="toc-text">第四阶段：面向流片与求职</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#%E9%A1%B9%E7%9B%AE%E6%80%8E%E4%B9%88%E8%AE%B2"><span class="toc-text">项目怎么讲</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#%E5%B8%B8%E8%A7%81%E7%9F%A5%E8%AF%86%E7%9B%B2%E5%8C%BA"><span class="toc-text">常见知识盲区</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%AD%A6%E4%B9%A0%E8%B5%84%E6%BA%90%E6%80%8E%E4%B9%88%E9%80%89"><span class="toc-text">学习资源怎么选</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%A6%82%E4%BD%95%E5%88%A4%E6%96%AD%E8%87%AA%E5%B7%B1%E7%9C%9F%E7%9A%84%E5%AD%A6%E4%BC%9A%E4%BA%86"><span class="toc-text">如何判断自己真的学会了</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%9C%80%E5%90%8E"><span class="toc-text">最后</span></a></li></ol>
+      </div>
+    </aside>
+    
+  </div>
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

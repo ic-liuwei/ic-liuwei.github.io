@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>数字IC设计全流程：从RTL到GDSII · Wei&#39;s Silicon Notes</title>
+<meta name="description" content="把数字芯片从一行 RTL 变成可流片的 GDSII，中间到底发生了什么？一份工程视角的流程地图、阶段交付物与常见返工点。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/2026/12/digital-ic-flow/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="page-post">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <article class="post">
+  <header class="post-header wrap-narrow">
+    <a class="back-link" href="/">← 返回首页</a>
+    <div class="post-meta post-meta-lg">
+      <time datetime="2026-12-01T01:20:00.000Z">2026-12-01</time>
+      <span class="meta-sep">/</span>
+      <a class="post-cat" href="/categories/%E6%95%B0%E5%AD%97IC%E8%AE%BE%E8%AE%A1/">数字IC设计</a>
+      <span class="meta-sep">/</span>
+      <span>9 分钟阅读</span>
+    </div>
+    <h1>数字IC设计全流程：从RTL到GDSII</h1>
+    
+    <div class="post-tags">
+      <a class="chip" href="/tags/RTL/">#RTL</a><a class="chip" href="/tags/%E7%BB%BC%E5%90%88/">#综合</a><a class="chip" href="/tags/PnR/">#PnR</a><a class="chip" href="/tags/%E7%AD%BE%E6%A0%B8/">#签核</a>
+    </div>
+    
+  </header>
+
+  
+  <div class="post-layout wrap">
+    <div class="post-content">
+      <p>一行 <code>assign y = a &amp; b;</code> 到最终送去 foundry 的 GDSII，中间隔着一整条工具链和几十份报告。刚入行时最容易犯的错，是把流程当成“按顺序点工具”；真正决定项目成败的，是每个阶段<strong>输入是否干净、输出是否可验证</strong>。</p>
+<p>这篇笔记把数字 IC 的主干流程串成一张地图，重点说明每个阶段在做什么、交付什么、以及哪些问题会拖到后面才爆炸。</p>
+<span id="more"></span>
+
+<h2 id="一张流程图"><a href="#一张流程图" class="headerlink" title="一张流程图"></a>一张流程图</h2><figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br></pre></td><td class="code"><pre><span class="line">Spec / 架构</span><br><span class="line">   │  ├── 微架构、时钟方案、复位方案、功耗目标</span><br><span class="line">   ▼</span><br><span class="line">RTL 设计 ──► Lint / CDC / 形式检查</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">功能验证（UVM / 仿真 / 覆盖率）</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">逻辑综合（RTL → 门级网表 + SDC）</span><br><span class="line">   │</span><br><span class="line">   ├──► DFT 插入（scan / MBIST / boundary scan）</span><br><span class="line">   ▼</span><br><span class="line">布局布线（PnR：floorplan → placement → CTS → routing）</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">签核（STA / 功耗 / IR-drop / DRC / LVS / ERC）</span><br><span class="line">   │</span><br><span class="line">   ▼</span><br><span class="line">GDSII → Tapeout</span><br></pre></td></tr></table></figure>
+
+<p>流程看起来是线性的，实际是<strong>带反馈的迭代</strong>：后端发现时序收敛不了，可能要回到 RTL 改流水线；功耗超标，可能要回到架构改时钟域；CDC 报出问题，可能要重画握手。</p>
+<h2 id="一、前端：把“想法”变成可综合的-RTL"><a href="#一、前端：把“想法”变成可综合的-RTL" class="headerlink" title="一、前端：把“想法”变成可综合的 RTL"></a>一、前端：把“想法”变成可综合的 RTL</h2><h3 id="1-规格与微架构"><a href="#1-规格与微架构" class="headerlink" title="1. 规格与微架构"></a>1. 规格与微架构</h3><p>这一阶段的产出不是代码，而是几份决定后面所有工作的文档：</p>
+<ul>
+<li><strong>功能规格</strong>：模块边界、寄存器映射、协议行为、异常处理</li>
+<li><strong>微架构</strong>：流水线级数、数据通路位宽、存储层次、仲裁策略</li>
+<li><strong>时钟与复位方案</strong>：时钟源、分频&#x2F;倍频、同步&#x2F;异步复位、复位释放顺序</li>
+<li><strong>功耗目标</strong>：典型&#x2F;峰值功耗、低功耗模式、DVFS 档位</li>
+<li><strong>DFT 策略</strong>：扫描链数量、测试时钟、MBIST 覆盖范围</li>
+</ul>
+<blockquote>
+<p>经验：架构阶段省下的每一页文档，都会在后端以十次 ECO 的形式还回来。</p>
+</blockquote>
+<h3 id="2-RTL-编码"><a href="#2-RTL-编码" class="headerlink" title="2. RTL 编码"></a>2. RTL 编码</h3><p>用 Verilog &#x2F; SystemVerilog 描述寄存器传输级行为。这个阶段的关键不是“能仿真出正确结果”，而是<strong>同时满足可综合、可测、可收敛</strong>：</p>
+<figure class="highlight plaintext"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br><span class="line">8</span><br><span class="line">9</span><br><span class="line">10</span><br><span class="line">11</span><br><span class="line">12</span><br><span class="line">13</span><br><span class="line">14</span><br><span class="line">15</span><br><span class="line">16</span><br><span class="line">17</span><br><span class="line">18</span><br><span class="line">19</span><br><span class="line">20</span><br><span class="line">21</span><br><span class="line">22</span><br><span class="line">23</span><br><span class="line">24</span><br><span class="line">25</span><br><span class="line">26</span><br><span class="line">27</span><br><span class="line">28</span><br><span class="line">29</span><br><span class="line">30</span><br><span class="line">31</span><br><span class="line">32</span><br></pre></td><td class="code"><pre><span class="line">// 一个带 valid/ready 背压的简单流水寄存器</span><br><span class="line">module pipe_reg #(</span><br><span class="line">  parameter int W = 32</span><br><span class="line">) (</span><br><span class="line">  input  logic         clk,</span><br><span class="line">  input  logic         rst_n,</span><br><span class="line">  input  logic         in_valid,</span><br><span class="line">  output logic         in_ready,</span><br><span class="line">  input  logic [W-1:0] in_data,</span><br><span class="line">  output logic         out_valid,</span><br><span class="line">  input  logic         out_ready,</span><br><span class="line">  output logic [W-1:0] out_data</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  logic [W-1:0] data_q;</span><br><span class="line">  logic         valid_q;</span><br><span class="line"></span><br><span class="line">  assign in_ready  = ~valid_q | out_ready;</span><br><span class="line">  assign out_valid = valid_q;</span><br><span class="line">  assign out_data  = data_q;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge clk or negedge rst_n) begin</span><br><span class="line">    if (!rst_n) begin</span><br><span class="line">      data_q  &lt;= &#x27;0;</span><br><span class="line">      valid_q &lt;= 1&#x27;b0;</span><br><span class="line">    end else if (in_ready) begin</span><br><span class="line">      data_q  &lt;= in_data;</span><br><span class="line">      valid_q &lt;= in_valid;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<h3 id="3-静态检查"><a href="#3-静态检查" class="headerlink" title="3. 静态检查"></a>3. 静态检查</h3><p>在跑长仿真之前，先把机器能查的问题查掉：</p>
+<table>
+<thead>
+<tr>
+<th>检查</th>
+<th>关注点</th>
+<th>典型问题</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lint</td>
+<td>编码规范、位宽、未驱动信号</td>
+<td>隐式位宽截断、组合环、未初始化寄存器</td>
+</tr>
+<tr>
+<td>CDC</td>
+<td>跨时钟域路径</td>
+<td>缺少同步器、多比特总线直接跨域</td>
+</tr>
+<tr>
+<td>RDC</td>
+<td>复位域交叉</td>
+<td>异步复位释放不同步</td>
+</tr>
+<tr>
+<td>形式验证</td>
+<td>断言、等价性</td>
+<td>状态机不可达、接口协议违例</td>
+</tr>
+</tbody></table>
+<h3 id="4-功能验证"><a href="#4-功能验证" class="headerlink" title="4. 功能验证"></a>4. 功能验证</h3><p>用 UVM、定向测试、随机约束和覆盖率把设计逼到角落。验证不是“跑通就行”，而是回答三个问题：</p>
+<ol>
+<li>我测了什么？（功能覆盖率）</li>
+<li>我漏了什么？（代码覆盖率、断言覆盖）</li>
+<li>出错了能不能定位？（检查器、波形、日志）</li>
+</ol>
+<h2 id="二、综合：RTL-变成门"><a href="#二、综合：RTL-变成门" class="headerlink" title="二、综合：RTL 变成门"></a>二、综合：RTL 变成门</h2><p>综合工具（Design Compiler、Genus、Yosys 等）做三件事：<strong>翻译、优化、映射</strong>。</p>
+<ul>
+<li>读入 RTL、标准单元库、记忆体宏和时序约束</li>
+<li>在满足时序&#x2F;面积&#x2F;功耗约束的前提下做逻辑优化</li>
+<li>输出门级网表、SDC、面积与功耗报告</li>
+</ul>
+<p>综合阶段最容易被忽略的是<strong>约束质量</strong>。约束写错，工具会“成功地”优化出一个错误的设计：</p>
+<figure class="highlight tcl"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line">create_clock -name clk_core -period <span class="number">2.0</span> [get_ports clk]</span><br><span class="line">set_clock_uncertainty <span class="number">0.15</span> [get_clocks clk_core]</span><br><span class="line">set_input_delay  -<span class="keyword">clock</span> clk_core <span class="number">0.8</span> [remove_from_collection [all_inputs] [get_ports clk]]</span><br><span class="line">set_output_delay -<span class="keyword">clock</span> clk_core <span class="number">0.8</span> [all_outputs]</span><br><span class="line">set_driving_cell -lib_cell BUFFD2BWP16P90 [remove_from_collection [all_inputs] [get_ports clk]]</span><br><span class="line">set_load <span class="number">0.05</span> [all_outputs]</span><br></pre></td></tr></table></figure>
+
+<p>综合后的第一份时序报告（通常看 WNS&#x2F;TNS）就是架构决策的“体检单”。如果组合逻辑深度明显超标，继续往下推只会让后端更痛苦。</p>
+<h2 id="三、DFT：让芯片可被测试"><a href="#三、DFT：让芯片可被测试" class="headerlink" title="三、DFT：让芯片可被测试"></a>三、DFT：让芯片可被测试</h2><p>流片回来发现芯片焊在板子上无法测试，是灾难性的。DFT 要在 PnR 之前把可测性结构插进去：</p>
+<ul>
+<li><strong>Scan chain</strong>：把普通触发器串成移位寄存器，用 ATPG 生成测试向量</li>
+<li><strong>MBIST</strong>：为 SRAM &#x2F; ROM 内置自测试电路</li>
+<li><strong>Boundary scan (JTAG)</strong>：板级互连测试</li>
+<li><strong>OCC</strong>：片上时钟控制器，让 at-speed 测试成为可能</li>
+</ul>
+<p>DFT 会带来面积、时序和布线的额外开销，因此<strong>越早规划越好</strong>。测试覆盖率、测试时间和测试功耗是三个需要同时权衡的指标。</p>
+<h2 id="四、后端：从门到版图"><a href="#四、后端：从门到版图" class="headerlink" title="四、后端：从门到版图"></a>四、后端：从门到版图</h2><p>PnR 的主干步骤：</p>
+<ol>
+<li><strong>Floorplan</strong>：摆放宏单元、IO、电源网格，确定 die&#x2F;core 尺寸</li>
+<li><strong>Placement</strong>：标准单元布局，同时做预 CTS 时序优化</li>
+<li><strong>CTS</strong>：构建时钟树，控制 skew、latency 和功耗</li>
+<li><strong>Routing</strong>：全局与详细布线，处理 DRC、串扰和天线效应</li>
+<li><strong>Post-route 优化</strong>：用真实寄生参数修时序、修 DRV</li>
+</ol>
+<p>后端最怕的不是“有问题”，而是“问题发现得太晚”。一份干净的 SDC、合理的时钟结构和健康的 congestion，能让 PnR 从两周变成三天。</p>
+<h2 id="五、签核：用证据说话"><a href="#五、签核：用证据说话" class="headerlink" title="五、签核：用证据说话"></a>五、签核：用证据说话</h2><p>签核阶段的每份报告都是一个“放行条件”：</p>
+<table>
+<thead>
+<tr>
+<th>签核项</th>
+<th>检查内容</th>
+<th>典型门槛</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>STA</td>
+<td>setup &#x2F; hold &#x2F; 时钟 &#x2F; IO 时序</td>
+<td>全 corner 下 WNS ≥ 0，hold 无违例</td>
+</tr>
+<tr>
+<td>功耗</td>
+<td>动态、漏电、峰值电流</td>
+<td>满足预算，无 EM&#x2F;IR 热点</td>
+</tr>
+<tr>
+<td>IR-drop</td>
+<td>电源网络压降</td>
+<td>静态&#x2F;动态压降在阈值内</td>
+</tr>
+<tr>
+<td>DRC &#x2F; LVS</td>
+<td>版图规则与网表一致性</td>
+<td>零违例</td>
+</tr>
+<tr>
+<td>ERC</td>
+<td>电气规则（ESD、latch-up）</td>
+<td>零违例</td>
+</tr>
+<tr>
+<td>形式等价</td>
+<td>RTL 与网表功能一致</td>
+<td>等价通过</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>签核不是“工具说 OK”，而是“我知道每个 corner、每种模式都被覆盖了”。模式漏一个，硅片上就可能多一个“仅在高低温下复现”的 bug。</p>
+</blockquote>
+<h2 id="常见返工点"><a href="#常见返工点" class="headerlink" title="常见返工点"></a>常见返工点</h2><ul>
+<li><strong>时钟方案没定清楚</strong>：后端才发现需要额外的时钟域或分频，CDC 全部重做</li>
+<li><strong>复位策略混乱</strong>：异步复位同步释放没做好，出现复位恢复&#x2F;移除违例</li>
+<li><strong>约束与设计不同步</strong>：RTL 改了接口，SDC 没更新，综合结果不可信</li>
+<li><strong>DFT 太晚介入</strong>：扫描链插入后时序崩了，只能临时降频</li>
+<li><strong>功耗预算没有分解到模块</strong>：到最后只能靠降频救场</li>
+</ul>
+<h2 id="小结"><a href="#小结" class="headerlink" title="小结"></a>小结</h2><p>数字 IC 流程的本质，是<strong>用一系列可验证的中间产物，逐步降低不确定性</strong>：</p>
+<ul>
+<li>RTL 阶段降低“功能不确定性”</li>
+<li>综合阶段降低“可实现性不确定性”</li>
+<li>后端阶段降低“物理与时序不确定性”</li>
+<li>签核阶段降低“流片风险”</li>
+</ul>
+<p>每个阶段都应该能回答：我的输入是什么？输出给谁？失败模式是什么？把这三个问题写进 checklist，比记住工具菜单更有用。</p>
+
+
+      <div class="post-end">
+        <span class="mono">// end of note</span>
+        <div class="post-end-line"></div>
+      </div>
+
+      <nav class="post-nav" aria-label="文章导航">
+        <span></span>
+        
+        <a class="post-nav-item next" href="/2026/11/setup-hold-time/">
+          <span class="post-nav-label">下一篇 →</span>
+          <span class="post-nav-title">建立时间与保持时间：把时序路径算明白</span>
+        </a>
+        
+      </nav>
+    </div>
+
+    
+    <aside class="post-toc">
+      <div class="toc-inner">
+        <p class="toc-title mono">CONTENTS</p>
+        <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E5%BC%A0%E6%B5%81%E7%A8%8B%E5%9B%BE"><span class="toc-text">一张流程图</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E3%80%81%E5%89%8D%E7%AB%AF%EF%BC%9A%E6%8A%8A%E2%80%9C%E6%83%B3%E6%B3%95%E2%80%9D%E5%8F%98%E6%88%90%E5%8F%AF%E7%BB%BC%E5%90%88%E7%9A%84-RTL"><span class="toc-text">一、前端：把“想法”变成可综合的 RTL</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#1-%E8%A7%84%E6%A0%BC%E4%B8%8E%E5%BE%AE%E6%9E%B6%E6%9E%84"><span class="toc-text">1. 规格与微架构</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#2-RTL-%E7%BC%96%E7%A0%81"><span class="toc-text">2. RTL 编码</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#3-%E9%9D%99%E6%80%81%E6%A3%80%E6%9F%A5"><span class="toc-text">3. 静态检查</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#4-%E5%8A%9F%E8%83%BD%E9%AA%8C%E8%AF%81"><span class="toc-text">4. 功能验证</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%8C%E3%80%81%E7%BB%BC%E5%90%88%EF%BC%9ARTL-%E5%8F%98%E6%88%90%E9%97%A8"><span class="toc-text">二、综合：RTL 变成门</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%89%E3%80%81DFT%EF%BC%9A%E8%AE%A9%E8%8A%AF%E7%89%87%E5%8F%AF%E8%A2%AB%E6%B5%8B%E8%AF%95"><span class="toc-text">三、DFT：让芯片可被测试</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%9B%9B%E3%80%81%E5%90%8E%E7%AB%AF%EF%BC%9A%E4%BB%8E%E9%97%A8%E5%88%B0%E7%89%88%E5%9B%BE"><span class="toc-text">四、后端：从门到版图</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BA%94%E3%80%81%E7%AD%BE%E6%A0%B8%EF%BC%9A%E7%94%A8%E8%AF%81%E6%8D%AE%E8%AF%B4%E8%AF%9D"><span class="toc-text">五、签核：用证据说话</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%B8%B8%E8%A7%81%E8%BF%94%E5%B7%A5%E7%82%B9"><span class="toc-text">常见返工点</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%B0%8F%E7%BB%93"><span class="toc-text">小结</span></a></li></ol>
+      </div>
+    </aside>
+    
+  </div>
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

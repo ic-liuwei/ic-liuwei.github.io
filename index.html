@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>Wei&#39;s Silicon Notes · 数字IC设计笔记</title>
+<meta name="description" content="记录数字IC设计中的 RTL、时序收敛、跨时钟域与低功耗实践。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link is-active" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <section class="hero">
+  <div class="hero-grid" aria-hidden="true"></div>
+  <div class="wrap hero-inner">
+    <p class="eyebrow"><span class="pulse"></span>// DIGITAL IC DESIGN NOTES</p>
+    <h1>把电路写清楚，<br><span class="accent">把时序收敛住。</span></h1>
+    <p class="lead">从 RTL 到 GDSII 的实践笔记：综合、时序、CDC、低功耗，以及那些只在硅片上才会说话的细节。</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="/archives/">浏览全部文章<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <button class="btn btn-ghost" type="button" data-search-open>搜索笔记 <kbd>/</kbd></button>
+    </div>
+    <div class="hero-stack">
+      <span class="stack-label">STACK</span>
+      <span>RTL · STA · CDC · LOW POWER</span>
+    </div>
+  </div>
+</section>
+
+<section class="wrap section">
+  <div class="section-head">
+    <h2><span class="section-index">01</span> 最新文章</h2>
+    <span class="section-meta mono">6 POSTS</span>
+  </div>
+
+  <div class="post-list">
+    
+    <article class="post-card">
+      <a class="post-number mono" href="/2026/12/digital-ic-flow/" tabindex="-1">01</a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="2026-12-01T01:20:00.000Z">2026-12-01</time>
+          <span class="meta-sep">/</span>
+          <a class="post-cat" href="/categories/%E6%95%B0%E5%AD%97IC%E8%AE%BE%E8%AE%A1/">数字IC设计</a>
+        </div>
+        <h3><a href="/2026/12/digital-ic-flow/">数字IC设计全流程：从RTL到GDSII</a></h3>
+        <p class="post-excerpt">一行 assign y = a &amp;amp; b; 到最终送去 foundry 的 GDSII，中间隔着一整条工具链和几十份报告。刚入行时最容易犯的错，是把流程当成“按顺序点工具”；真正决定项目成败的，是每个阶段输入是否干净、输出是否可验证。 这篇笔记把数字 IC 的主干流程串成一张地图，重点说明每个…</p>
+        
+        <div class="post-tags">
+          <a class="chip" href="/tags/RTL/">#RTL</a><a class="chip" href="/tags/%E7%BB%BC%E5%90%88/">#综合</a><a class="chip" href="/tags/PnR/">#PnR</a><a class="chip" href="/tags/%E7%AD%BE%E6%A0%B8/">#签核</a>
+        </div>
+        
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    
+    <article class="post-card">
+      <a class="post-number mono" href="/2026/11/setup-hold-time/" tabindex="-1">02</a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="2026-11-24T13:10:00.000Z">2026-11-24</time>
+          <span class="meta-sep">/</span>
+          <a class="post-cat" href="/categories/%E6%97%B6%E5%BA%8F%E5%88%86%E6%9E%90/">时序分析</a>
+        </div>
+        <h3><a href="/2026/11/setup-hold-time/">建立时间与保持时间：把时序路径算明白</a></h3>
+        <p class="post-excerpt">面试里问“什么是建立时间和保持时间”，大部分人能背出定义；但给一条真实路径，问“这里的 hold 为什么会在先进工艺下变难”，能答清楚的人就少了很多。 这篇笔记从触发器的采样窗口出发，把 setup&amp;#x2F;hold 的检查写成不等式，再用一组具体数字走一遍计算，最后整理修复手段。…</p>
+        
+        <div class="post-tags">
+          <a class="chip" href="/tags/STA/">#STA</a><a class="chip" href="/tags/%E6%97%B6%E5%BA%8F%E7%BA%A6%E6%9D%9F/">#时序约束</a><a class="chip" href="/tags/%E8%A7%A6%E5%8F%91%E5%99%A8/">#触发器</a>
+        </div>
+        
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    
+    <article class="post-card">
+      <a class="post-number mono" href="/2026/11/clock-domain-crossing/" tabindex="-1">03</a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="2026-11-16T12:40:00.000Z">2026-11-16</time>
+          <span class="meta-sep">/</span>
+          <a class="post-cat" href="/categories/%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%B3%95/">设计方法</a><a class="post-cat" href="/categories/%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%B3%95/CDC/">CDC</a>
+        </div>
+        <h3><a href="/2026/11/clock-domain-crossing/">跨时钟域（CDC）设计：同步器、握手与异步FIFO</a></h3>
+        <p class="post-excerpt">只要设计里有两个不同源的时钟，就一定有跨时钟域路径。CDC 问题的可怕之处在于：仿真大概率是对的，硅片上偶尔是错的。而“偶尔”意味着复现困难、定位昂贵。 这篇笔记整理 CDC 的成因、常用结构和约束方法，重点放在能直接落地的 RTL 模板。…</p>
+        
+        <div class="post-tags">
+          <a class="chip" href="/tags/CDC/">#CDC</a><a class="chip" href="/tags/%E4%BA%9A%E7%A8%B3%E6%80%81/">#亚稳态</a><a class="chip" href="/tags/%E5%BC%82%E6%AD%A5FIFO/">#异步FIFO</a><a class="chip" href="/tags/Verilog/">#Verilog</a>
+        </div>
+        
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    
+    <article class="post-card">
+      <a class="post-number mono" href="/2026/11/synthesizable-verilog/" tabindex="-1">04</a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="2026-11-08T02:15:00.000Z">2026-11-08</time>
+          <span class="meta-sep">/</span>
+          <a class="post-cat" href="/categories/RTL%E8%AE%BE%E8%AE%A1/">RTL设计</a>
+        </div>
+        <h3><a href="/2026/11/synthesizable-verilog/">可综合Verilog的十条规则</a></h3>
+        <p class="post-excerpt">“仿真过了”不等于“电路对”。综合器只认 RTL 的语义，不认你的意图；仿真器则可能宽容地接受很多不可综合、不可收敛的写法。两者之间的缝隙，就是 bug 的温床。 这篇笔记整理十条我在实际项目里反复强调的规则，每条都给出正反例。…</p>
+        
+        <div class="post-tags">
+          <a class="chip" href="/tags/%E7%BB%BC%E5%90%88/">#综合</a><a class="chip" href="/tags/Verilog/">#Verilog</a><a class="chip" href="/tags/SystemVerilog/">#SystemVerilog</a><a class="chip" href="/tags/%E7%BC%96%E7%A0%81%E8%A7%84%E8%8C%83/">#编码规范</a>
+        </div>
+        
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    
+    <article class="post-card">
+      <a class="post-number mono" href="/2026/10/low-power-design/" tabindex="-1">05</a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="2026-10-30T11:05:00.000Z">2026-10-30</time>
+          <span class="meta-sep">/</span>
+          <a class="post-cat" href="/categories/%E4%BD%8E%E5%8A%9F%E8%80%97%E8%AE%BE%E8%AE%A1/">低功耗设计</a>
+        </div>
+        <h3><a href="/2026/10/low-power-design/">数字低功耗设计：时钟门控、电源域与UPF</a></h3>
+        <p class="post-excerpt">功耗不是一个“后端优化项”，而是从架构阶段就必须分配的资源。芯片烫不烫、电池撑多久、封装要不要加散热，往往在 RTL 写完之前就决定了。 这篇笔记从功耗构成讲起，覆盖数字设计中最常用的低功耗手段，并给出 UPF 的基本写法和检查清单。…</p>
+        
+        <div class="post-tags">
+          <a class="chip" href="/tags/%E4%BD%8E%E5%8A%9F%E8%80%97/">#低功耗</a><a class="chip" href="/tags/UPF/">#UPF</a><a class="chip" href="/tags/%E6%97%B6%E9%92%9F%E9%97%A8%E6%8E%A7/">#时钟门控</a><a class="chip" href="/tags/DVFS/">#DVFS</a>
+        </div>
+        
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    
+    <article class="post-card">
+      <a class="post-number mono" href="/2026/10/ic-design-roadmap/" tabindex="-1">06</a>
+      <div class="post-card-body">
+        <div class="post-meta">
+          <time datetime="2026-10-21T00:30:00.000Z">2026-10-21</time>
+          <span class="meta-sep">/</span>
+          <a class="post-cat" href="/categories/%E5%AD%A6%E4%B9%A0%E8%B7%AF%E7%BA%BF/">学习路线</a>
+        </div>
+        <h3><a href="/2026/10/ic-design-roadmap/">数字IC设计入门路线：从电路基础到第一个流片项目</a></h3>
+        <p class="post-excerpt">网上关于“数字IC怎么入门”的信息不是太少，而是太杂：有人让你先刷完半本模电，有人让你直接上 UVM，还有人告诉你只要会背八股就能找工作。 这篇笔记给出一条更可执行的路径，假设你有一点电路基础、会一门编程语言，目标是能独立完成一个小模块从 RTL 到时序收敛的全过程。…</p>
+        
+        <div class="post-tags">
+          <a class="chip" href="/tags/%E5%85%A5%E9%97%A8/">#入门</a><a class="chip" href="/tags/%E5%AD%A6%E4%B9%A0%E8%B7%AF%E7%BA%BF/">#学习路线</a><a class="chip" href="/tags/%E6%B1%82%E8%81%8C/">#求职</a>
+        </div>
+        
+      </div>
+      <span class="post-arrow" aria-hidden="true">↗</span>
+    </article>
+    
+  </div>
+
+  <span class="page-number current">1</span>
+</section>
+
+
+
+<section class="wrap section section-topics">
+  <div class="section-head">
+    <h2><span class="section-index">02</span> 按主题阅读</h2>
+    <a class="section-link" href="/categories/">全部分类 →</a>
+  </div>
+  <div class="topic-grid">
+    
+    <a class="topic-card" href="/categories/%E6%95%B0%E5%AD%97IC%E8%AE%BE%E8%AE%A1/">
+      <span class="topic-name">数字IC设计</span>
+      <span class="topic-count mono">1 篇</span>
+    </a>
+    
+    <a class="topic-card" href="/categories/%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%B3%95/">
+      <span class="topic-name">设计方法</span>
+      <span class="topic-count mono">1 篇</span>
+    </a>
+    
+    <a class="topic-card" href="/categories/%E4%BD%8E%E5%8A%9F%E8%80%97%E8%AE%BE%E8%AE%A1/">
+      <span class="topic-name">低功耗设计</span>
+      <span class="topic-count mono">1 篇</span>
+    </a>
+    
+    <a class="topic-card" href="/categories/%E6%97%B6%E5%BA%8F%E5%88%86%E6%9E%90/">
+      <span class="topic-name">时序分析</span>
+      <span class="topic-count mono">1 篇</span>
+    </a>
+    
+    <a class="topic-card" href="/categories/%E5%AD%A6%E4%B9%A0%E8%B7%AF%E7%BA%BF/">
+      <span class="topic-name">学习路线</span>
+      <span class="topic-count mono">1 篇</span>
+    </a>
+    
+    <a class="topic-card" href="/categories/%E8%AE%BE%E8%AE%A1%E6%96%B9%E6%B3%95/CDC/">
+      <span class="topic-name">CDC</span>
+      <span class="topic-count mono">1 篇</span>
+    </a>
+    
+  </div>
+</section>
+
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>

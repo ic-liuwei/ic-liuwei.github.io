@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<title>建立时间与保持时间：把时序路径算明白 · Wei&#39;s Silicon Notes</title>
+<meta name="description" content="用一条寄存器到寄存器的路径，把 setup/hold 的不等式、skew、uncertainty 和常见修复手段一次讲清楚。">
+<meta name="keywords" content="IC, ASIC, 数字IC, Verilog, SystemVerilog, STA, CDC, 低功耗, RTL">
+<meta name="author" content="Wei">
+<meta name="site-root" content="/">
+<link rel="canonical" href="https://ic-liuwei.github.io/2026/11/setup-hold-time/">
+<link rel="icon" type="image/svg+xml" href="/images/favicon.svg">
+<link rel="stylesheet" href="/css/style.css">
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      document.documentElement.dataset.theme = saved || (prefersDark ? 'dark' : 'light');
+    } catch (e) {}
+  })();
+</script>
+
+<meta name="generator" content="Hexo 8.1.2"></head>
+<body class="page-post">
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="/" aria-label="Wei&#39;s Silicon Notes 首页">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="25" height="25" rx="4" fill="none" stroke="currentColor" stroke-width="1.6"/>
+        <rect x="11" y="11" width="10" height="10" rx="1.5" fill="currentColor" opacity=".9"/>
+        <path d="M11 2v4M16 2v4M21 2v4M11 26v4M16 26v4M21 26v4M2 11h4M2 16h4M2 21h4M26 11h4M26 16h4M26 21h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <span class="brand-text">
+        <span class="brand-name">Silicon Notes</span>
+        <span class="brand-sub">数字IC设计笔记</span>
+      </span>
+    </a>
+
+    <nav class="site-nav" aria-label="主导航">
+      
+      <a class="nav-link" href="/">首页</a>
+      
+      <a class="nav-link" href="/archives/">归档</a>
+      
+      <a class="nav-link" href="/categories/">分类</a>
+      
+      <a class="nav-link" href="/tags/">标签</a>
+      
+      <a class="nav-link" href="/about/">关于</a>
+      
+    </nav>
+
+    <div class="header-tools">
+      <button class="icon-btn" type="button" data-search-open aria-label="搜索文章" title="搜索（/）">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+      <button class="icon-btn" type="button" data-theme-toggle aria-label="切换深色模式" title="切换明暗主题">
+        <svg class="icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M3.9 3.9l1.4 1.4M14.7 14.7l1.4 1.4M16.1 3.9l-1.4 1.4M5.3 14.7l-1.4 1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <svg class="icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M16.5 12.6A7 7 0 0 1 7.4 3.5a7 7 0 1 0 9.1 9.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="read-progress" data-read-progress aria-hidden="true"></div>
+</header>
+
+  <main id="main">
+    <article class="post">
+  <header class="post-header wrap-narrow">
+    <a class="back-link" href="/">← 返回首页</a>
+    <div class="post-meta post-meta-lg">
+      <time datetime="2026-11-24T13:10:00.000Z">2026-11-24</time>
+      <span class="meta-sep">/</span>
+      <a class="post-cat" href="/categories/%E6%97%B6%E5%BA%8F%E5%88%86%E6%9E%90/">时序分析</a>
+      <span class="meta-sep">/</span>
+      <span>8 分钟阅读</span>
+    </div>
+    <h1>建立时间与保持时间：把时序路径算明白</h1>
+    
+    <div class="post-tags">
+      <a class="chip" href="/tags/STA/">#STA</a><a class="chip" href="/tags/%E6%97%B6%E5%BA%8F%E7%BA%A6%E6%9D%9F/">#时序约束</a><a class="chip" href="/tags/%E8%A7%A6%E5%8F%91%E5%99%A8/">#触发器</a>
+    </div>
+    
+  </header>
+
+  
+  <div class="post-layout wrap">
+    <div class="post-content">
+      <p>面试里问“什么是建立时间和保持时间”，大部分人能背出定义；但给一条真实路径，问“这里的 hold 为什么会在先进工艺下变难”，能答清楚的人就少了很多。</p>
+<p>这篇笔记从触发器的采样窗口出发，把 setup&#x2F;hold 的检查写成不等式，再用一组具体数字走一遍计算，最后整理修复手段。</p>
+<span id="more"></span>
+
+<h2 id="触发器到底在什么时候采样"><a href="#触发器到底在什么时候采样" class="headerlink" title="触发器到底在什么时候采样"></a>触发器到底在什么时候采样</h2><p>D 触发器在时钟有效沿附近对 D 端采样。数据不是“沿到了才需要稳定”，而是必须在窗口内保持稳定：</p>
+<ul>
+<li><strong>建立时间（setup time, T_su）</strong>：数据必须在时钟沿<strong>之前</strong>稳定的最短时间</li>
+<li><strong>保持时间（hold time, T_h）</strong>：数据必须在时钟沿<strong>之后</strong>继续保持的最短时间</li>
+</ul>
+<p>可以把触发器想成一扇门：时钟沿是门开合的瞬间，数据必须在门开之前到位，并在门关之后再多待一会儿。违例分别叫 <strong>setup violation</strong> 和 <strong>hold violation</strong>。</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br><span class="line">7</span><br></pre></td><td class="code"><pre><span class="line">        ┌── T_su ──┐</span><br><span class="line">D  ─────┘          └──────────</span><br><span class="line">               │</span><br><span class="line">CLK ───────────┴──────────────</span><br><span class="line">               ▲</span><br><span class="line">            采样沿</span><br><span class="line">               └── T_h ──┐</span><br></pre></td></tr></table></figure>
+
+<h2 id="一条-reg-to-reg-路径"><a href="#一条-reg-to-reg-路径" class="headerlink" title="一条 reg-to-reg 路径"></a>一条 reg-to-reg 路径</h2><p>考虑最典型的路径：启动触发器 FF1 → 组合逻辑 → 捕获触发器 FF2，两者由同一个时钟驱动（先不考虑分频）。</p>
+<p>定义：</p>
+<ul>
+<li><code>T_clk</code>：时钟周期</li>
+<li><code>T_cq</code>：触发器时钟沿到 Q 输出的延迟</li>
+<li><code>T_logic</code>：组合逻辑延迟</li>
+<li><code>T_skew</code>：捕获时钟相对启动时钟的偏斜，<code>T_skew = T_capture - T_launch</code></li>
+<li><code>T_unc</code>：时钟不确定性（jitter、OCV 等）</li>
+<li><code>T_su / T_h</code>：触发器的建立&#x2F;保持时间</li>
+</ul>
+<h3 id="Setup-检查"><a href="#Setup-检查" class="headerlink" title="Setup 检查"></a>Setup 检查</h3><p>数据必须在<strong>下一个</strong>采样沿之前到达并稳定：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">T_clk + T_skew ≥ T_cq + T_logic,max + T_su + T_unc</span><br></pre></td></tr></table></figure>
+
+<p>等价于 setup slack：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">slack_setup = (T_clk + T_skew) - (T_cq + T_logic,max + T_su + T_unc)</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li>看<strong>最大</strong>组合延迟（慢 corner、高温低压、worst-case RC）</li>
+<li>时钟周期越小，setup 越难</li>
+<li><code>T_skew</code> 为正（捕获时钟更晚）对 setup 有利</li>
+</ul>
+<h3 id="Hold-检查"><a href="#Hold-检查" class="headerlink" title="Hold 检查"></a>Hold 检查</h3><p>同一个时钟沿，新数据不能来得太快，把本该被捕获的旧数据冲掉：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">T_cq + T_logic,min ≥ T_h + T_skew + T_unc</span><br></pre></td></tr></table></figure>
+
+<p>等价于 hold slack：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br></pre></td><td class="code"><pre><span class="line">slack_hold = (T_cq + T_logic,min) - (T_h + T_skew + T_unc)</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li>看<strong>最小</strong>组合延迟（快 corner、低温高压、best-case RC）</li>
+<li>与时钟周期无关，<strong>降频救不了 hold</strong></li>
+<li><code>T_skew</code> 为正（捕获时钟更晚）对 hold 不利</li>
+</ul>
+<blockquote>
+<p>这就是为什么先进工艺里 hold 越来越难：线延迟占比上升、OCV 变大、时钟树 skew 更难压，而 hold 的裕量本来就只有几十皮秒。</p>
+</blockquote>
+<h2 id="一组具体数字"><a href="#一组具体数字" class="headerlink" title="一组具体数字"></a>一组具体数字</h2><p>假设 <code>T_clk = 2.0 ns</code>（500 MHz），某条路径：</p>
+<table>
+<thead>
+<tr>
+<th>参数</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>T_cq</td>
+<td>0.12 ns</td>
+</tr>
+<tr>
+<td>T_logic,max</td>
+<td>1.35 ns</td>
+</tr>
+<tr>
+<td>T_logic,min</td>
+<td>0.10 ns</td>
+</tr>
+<tr>
+<td>T_su</td>
+<td>0.08 ns</td>
+</tr>
+<tr>
+<td>T_h</td>
+<td>0.05 ns</td>
+</tr>
+<tr>
+<td>T_skew</td>
+<td>+0.05 ns</td>
+</tr>
+<tr>
+<td>T_unc</td>
+<td>0.15 ns</td>
+</tr>
+</tbody></table>
+<p>Setup：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">slack = (2.00 + 0.05) - (0.12 + 1.35 + 0.08 + 0.15)</span><br><span class="line">      = 2.05 - 1.70</span><br><span class="line">      = +0.35 ns   ✅</span><br></pre></td></tr></table></figure>
+
+<p>Hold：</p>
+<figure class="highlight text"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br></pre></td><td class="code"><pre><span class="line">slack = (0.12 + 0.10) - (0.05 + 0.05 + 0.15)</span><br><span class="line">      = 0.22 - 0.25</span><br><span class="line">      = -0.03 ns   ❌</span><br></pre></td></tr></table></figure>
+
+<p>这条路径 setup 有 350 ps 裕量，hold 却差了 30 ps。注意：<strong>hold 违例不能靠降低时钟频率解决</strong>，因为不等式里根本没有 <code>T_clk</code>。</p>
+<h2 id="时钟不确定性从哪来"><a href="#时钟不确定性从哪来" class="headerlink" title="时钟不确定性从哪来"></a>时钟不确定性从哪来</h2><p><code>T_unc</code> 不是一个随手填的魔法数，它通常包含：</p>
+<ul>
+<li><strong>PLL jitter</strong>：周期抖动与长期抖动</li>
+<li><strong>OCV &#x2F; AOCV &#x2F; POCV</strong>：片上工艺偏差导致的延迟差异</li>
+<li><strong>Clock skew</strong>：时钟树不同分支的到达时间差（有时单独建模）</li>
+<li><strong>CRPR</strong>：共同路径悲观度移除，避免重复计算</li>
+</ul>
+<p>约束里常见写法：</p>
+<figure class="highlight tcl"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br></pre></td><td class="code"><pre><span class="line">create_clock -name clk -period <span class="number">2.0</span> [get_ports clk]</span><br><span class="line">set_clock_uncertainty -setup <span class="number">0.12</span> [get_clocks clk]</span><br><span class="line">set_clock_uncertainty -hold  <span class="number">0.06</span> [get_clocks clk]</span><br><span class="line">set_clock_transition <span class="number">0.08</span> [get_clocks clk]</span><br></pre></td></tr></table></figure>
+
+<p>setup 和 hold 的 uncertainty 通常分开给，hold 一般更小。</p>
+<h2 id="修复手段"><a href="#修复手段" class="headerlink" title="修复手段"></a>修复手段</h2><h3 id="Setup-违例"><a href="#Setup-违例" class="headerlink" title="Setup 违例"></a>Setup 违例</h3><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>原理</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>插入流水线寄存器</td>
+<td>把长组合路径切成两段</td>
+<td>增加 latency，需要改协议</td>
+</tr>
+<tr>
+<td>逻辑重构 &#x2F; 重定时</td>
+<td>减少关键路径级数</td>
+<td>改动 RTL，验证成本</td>
+</tr>
+<tr>
+<td>门级优化（sizing、buffering）</td>
+<td>降低单元与线延迟</td>
+<td>面积、功耗上升</td>
+</tr>
+<tr>
+<td>有用偏斜（useful skew）</td>
+<td>让捕获时钟晚到</td>
+<td>可能恶化其他路径的 hold</td>
+</tr>
+<tr>
+<td>降频</td>
+<td>增大 T_clk</td>
+<td>性能损失，最后手段</td>
+</tr>
+</tbody></table>
+<h3 id="Hold-违例"><a href="#Hold-违例" class="headerlink" title="Hold 违例"></a>Hold 违例</h3><table>
+<thead>
+<tr>
+<th>手段</th>
+<th>原理</th>
+<th>代价</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>插入延迟单元</td>
+<td>增加数据路径 min delay</td>
+<td>面积、功耗，可能影响 setup</td>
+</tr>
+<tr>
+<td>调整时钟树 skew</td>
+<td>让捕获时钟更早到</td>
+<td>影响全局平衡</td>
+</tr>
+<tr>
+<td>缩短数据路径</td>
+<td>减少 min delay</td>
+<td>通常很难，方向反了</td>
+</tr>
+<tr>
+<td>在 RTL 加寄存器</td>
+<td>改变路径结构</td>
+<td>功能与 latency 变化</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p>工程上，hold 通常在 PnR 后集中修，因为此时 RC 才准确；但如果在综合阶段就看到大量 hold 违例，往往说明时钟方案或约束本身有问题。</p>
+</blockquote>
+<h2 id="多周期与-false-path"><a href="#多周期与-false-path" class="headerlink" title="多周期与 false path"></a>多周期与 false path</h2><p>不是所有路径都需要按单周期检查：</p>
+<figure class="highlight tcl"><table><tr><td class="gutter"><pre><span class="line">1</span><br><span class="line">2</span><br><span class="line">3</span><br><span class="line">4</span><br><span class="line">5</span><br><span class="line">6</span><br></pre></td><td class="code"><pre><span class="line"><span class="comment"># 乘法器允许两个周期完成</span></span><br><span class="line">set_multicycle_path <span class="number">2</span> -setup -from [get_cells mult_reg*] -to [get_cells out_reg*]</span><br><span class="line">set_multicycle_path <span class="number">1</span> -hold  -from [get_cells mult_reg*] -to [get_cells out_reg*]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 静态配置寄存器，功能上不需要时序检查</span></span><br><span class="line">set_false_path -from [get_cells cfg_reg*]</span><br></pre></td></tr></table></figure>
+
+<p>两个原则：</p>
+<ol>
+<li><strong>先证明功能上确实允许</strong>，再写例外约束。例外约束是“免死金牌”，也是最容易掩盖真 bug 的地方。</li>
+<li>setup 的 multicycle 要配套写 hold，否则 hold 检查点会跑到错误的位置。</li>
+</ol>
+<h2 id="检查清单"><a href="#检查清单" class="headerlink" title="检查清单"></a>检查清单</h2><ul>
+<li><input disabled="" type="checkbox"> 所有时钟都有 <code>create_clock</code>，频率与架构一致</li>
+<li><input disabled="" type="checkbox"> 生成时钟（分频、门控、PLL 输出）都有 <code>create_generated_clock</code></li>
+<li><input disabled="" type="checkbox"> 输入&#x2F;输出延迟按板级实际时序设置，而不是拍脑袋</li>
+<li><input disabled="" type="checkbox"> setup&#x2F;hold uncertainty 区分设置，来源可解释</li>
+<li><input disabled="" type="checkbox"> 跨时钟域路径有同步器，并配合 <code>set_max_delay -datapath_only</code> 或 <code>set_false_path</code></li>
+<li><input disabled="" type="checkbox"> 每条 false path &#x2F; multicycle 都有文档说明原因</li>
+<li><input disabled="" type="checkbox"> 所有 corner（SS&#x2F;TT&#x2F;FF、温度、电压）都跑过 STA</li>
+<li><input disabled="" type="checkbox"> hold 在 FF corner 下零违例</li>
+</ul>
+<p>把这条路径的不等式真正理解之后，时序报告里那些 <code>arrival</code>、<code>required</code>、<code>slack</code> 就不再是抽象数字，而是“数据在路上花了多久、时钟给了多少时间”的直白账本。</p>
+
+
+      <div class="post-end">
+        <span class="mono">// end of note</span>
+        <div class="post-end-line"></div>
+      </div>
+
+      <nav class="post-nav" aria-label="文章导航">
+        
+        <a class="post-nav-item prev" href="/2026/12/digital-ic-flow/">
+          <span class="post-nav-label">← 上一篇</span>
+          <span class="post-nav-title">数字IC设计全流程：从RTL到GDSII</span>
+        </a>
+        
+        
+        <a class="post-nav-item next" href="/2026/11/clock-domain-crossing/">
+          <span class="post-nav-label">下一篇 →</span>
+          <span class="post-nav-title">跨时钟域（CDC）设计：同步器、握手与异步FIFO</span>
+        </a>
+        
+      </nav>
+    </div>
+
+    
+    <aside class="post-toc">
+      <div class="toc-inner">
+        <p class="toc-title mono">CONTENTS</p>
+        <ol class="toc"><li class="toc-item toc-level-2"><a class="toc-link" href="#%E8%A7%A6%E5%8F%91%E5%99%A8%E5%88%B0%E5%BA%95%E5%9C%A8%E4%BB%80%E4%B9%88%E6%97%B6%E5%80%99%E9%87%87%E6%A0%B7"><span class="toc-text">触发器到底在什么时候采样</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E6%9D%A1-reg-to-reg-%E8%B7%AF%E5%BE%84"><span class="toc-text">一条 reg-to-reg 路径</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Setup-%E6%A3%80%E6%9F%A5"><span class="toc-text">Setup 检查</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Hold-%E6%A3%80%E6%9F%A5"><span class="toc-text">Hold 检查</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%B8%80%E7%BB%84%E5%85%B7%E4%BD%93%E6%95%B0%E5%AD%97"><span class="toc-text">一组具体数字</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%97%B6%E9%92%9F%E4%B8%8D%E7%A1%AE%E5%AE%9A%E6%80%A7%E4%BB%8E%E5%93%AA%E6%9D%A5"><span class="toc-text">时钟不确定性从哪来</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E4%BF%AE%E5%A4%8D%E6%89%8B%E6%AE%B5"><span class="toc-text">修复手段</span></a><ol class="toc-child"><li class="toc-item toc-level-3"><a class="toc-link" href="#Setup-%E8%BF%9D%E4%BE%8B"><span class="toc-text">Setup 违例</span></a></li><li class="toc-item toc-level-3"><a class="toc-link" href="#Hold-%E8%BF%9D%E4%BE%8B"><span class="toc-text">Hold 违例</span></a></li></ol></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E5%A4%9A%E5%91%A8%E6%9C%9F%E4%B8%8E-false-path"><span class="toc-text">多周期与 false path</span></a></li><li class="toc-item toc-level-2"><a class="toc-link" href="#%E6%A3%80%E6%9F%A5%E6%B8%85%E5%8D%95"><span class="toc-text">检查清单</span></a></li></ol>
+      </div>
+    </aside>
+    
+  </div>
+</article>
+
+  </main>
+  <footer class="site-footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <span class="mono">wei@silicon:~$</span>
+      <p>Measure twice, tape out once.</p>
+    </div>
+    <div class="footer-meta">
+      <span>© 2026–2026 Wei</span>
+      <span class="dot">·</span>
+      <span>Powered by <a href="https://hexo.io/" target="_blank" rel="noopener">Hexo</a></span>
+      <span class="dot">·</span>
+      <span>Theme <strong>Silicon</strong></span>
+    </div>
+  </div>
+</footer>
+
+  <div class="search-overlay" data-search-overlay hidden>
+  <div class="search-panel" role="dialog" aria-modal="true" aria-label="搜索文章">
+    <div class="search-field">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m13 13 4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <input type="search" data-search-input placeholder="搜索标题、标签或正文…" autocomplete="off" spellcheck="false">
+      <button class="search-close" type="button" data-search-close aria-label="关闭搜索">ESC</button>
+    </div>
+    <div class="search-results" data-search-results>
+      <p class="search-hint">输入关键词开始搜索，支持标题、标签与正文。</p>
+    </div>
+  </div>
+</div>
+
+  <script src="/js/main.js" defer></script>
+</body>
+</html>
