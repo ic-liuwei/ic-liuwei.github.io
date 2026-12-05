@@ -1,6 +1,141 @@
 <?xml version="1.0" encoding="utf-8"?>
 <search>
   <entry>
+    <title>数字IC设计入门路线：从电路基础到第一个流片项目</title>
+    <url>/2026/10/ic-design-roadmap/</url>
+    <content><![CDATA[<p>网上关于“数字IC怎么入门”的信息不是太少，而是太杂：有人让你先刷完半本模电，有人让你直接上 UVM，还有人告诉你只要会背八股就能找工作。</p>
+<p>这篇笔记给出一条更可执行的路径，假设你有一点电路基础、会一门编程语言，目标是<strong>能独立完成一个小模块从 RTL 到时序收敛的全过程</strong>。</p>
+<span id="more"></span>
+
+<h2 id="先明确方向"><a href="#先明确方向" class="headerlink" title="先明确方向"></a>先明确方向</h2><p>“数字IC设计”内部差异很大，先选一个主攻方向，再补周边：</p>
+<ul>
+<li><strong>前端设计（RTL Design）</strong>：微架构、Verilog&#x2F;SystemVerilog、低功耗、CDC</li>
+<li><strong>功能验证（DV）</strong>：UVM、断言、覆盖率、形式验证</li>
+<li><strong>后端实现（PD）</strong>：综合、PnR、CTS、时序收敛、物理验证</li>
+<li><strong>DFT</strong>：扫描链、ATPG、MBIST、JTAG</li>
+<li><strong>时序&#x2F;签核</strong>：STA、功耗、IR-drop、封装协同</li>
+</ul>
+<p>入门阶段建议以<strong>前端设计</strong>为主线，因为它能把你对电路、协议、工具和时序的理解串起来；验证和后端可以在项目中顺带接触。</p>
+<h2 id="第一阶段：打好电路与工具基础（4-8-周）"><a href="#第一阶段：打好电路与工具基础（4-8-周）" class="headerlink" title="第一阶段：打好电路与工具基础（4~8 周）"></a>第一阶段：打好电路与工具基础（4~8 周）</h2><h3 id="必学内容"><a href="#必学内容" class="headerlink" title="必学内容"></a>必学内容</h3><ol>
+<li><strong>数字电路</strong>：组合逻辑、时序逻辑、触发器、亚稳态、时钟与复位</li>
+<li><strong>CMOS 基础</strong>：MOS 开关模型、传输门、动态&#x2F;静态功耗的来源</li>
+<li><strong>Verilog &#x2F; SystemVerilog</strong>：可综合子集、<code>always_ff</code> &#x2F; <code>always_comb</code>、参数化、状态机</li>
+<li><strong>Linux 与脚本</strong>：命令行、Makefile、Python 或 Tcl 基础</li>
+</ol>
+<h3 id="推荐做法"><a href="#推荐做法" class="headerlink" title="推荐做法"></a>推荐做法</h3><ul>
+<li>用 Verilog 手写并仿真：计数器、UART、SPI、FIFO、仲裁器</li>
+<li>每个模块都写 testbench，不依赖“看一眼波形觉得对”</li>
+<li>学会用 <code>gtkwave</code> &#x2F; Verdi 看波形，能定位到具体信号和周期</li>
+<li>装一套开源工具链（Icarus Verilog + Verilator + Yosys + OpenSTA），理解每一步在做什么</li>
+</ul>
+<blockquote>
+<p>不要一上来就啃 UVM。连 <code>valid/ready</code> 握手都没写清楚，学 UVM 只会记住语法，不会做验证。</p>
+</blockquote>
+<h2 id="第二阶段：完整走一遍前端流程（8-12-周）"><a href="#第二阶段：完整走一遍前端流程（8-12-周）" class="headerlink" title="第二阶段：完整走一遍前端流程（8~12 周）"></a>第二阶段：完整走一遍前端流程（8~12 周）</h2><p>选一个不大不小的项目，比如：</p>
+<ul>
+<li>带 FIFO 的 UART 收发器</li>
+<li>AXI-Lite 从设备 + 寄存器文件</li>
+<li>简单的 DMA 控制器</li>
+<li>图像行缓存 + 3x3 卷积加速器</li>
+<li>RISC-V 五级流水线的最小实现</li>
+</ul>
+<p>项目要求：</p>
+<ol>
+<li>有清晰的规格文档和框图</li>
+<li>RTL 通过 lint（Verilator <code>-Wall</code> 或 Verible）</li>
+<li>有自检查的 testbench 和覆盖率统计</li>
+<li>用 Yosys 综合到门级，跑 OpenSTA 看时序</li>
+<li>写一份 README，说明接口、时序、资源占用和已知限制</li>
+</ol>
+<p>这一步的目的不是“做出一个很酷的芯片”，而是<strong>建立完整的心智模型</strong>：RTL 怎么写、工具怎么读、时序报告怎么看、问题怎么定位。</p>
+<h2 id="第三阶段：补关键专项（持续）"><a href="#第三阶段：补关键专项（持续）" class="headerlink" title="第三阶段：补关键专项（持续）"></a>第三阶段：补关键专项（持续）</h2><h3 id="时序收敛"><a href="#时序收敛" class="headerlink" title="时序收敛"></a>时序收敛</h3><ul>
+<li>理解 setup&#x2F;hold 的不等式，而不是背定义</li>
+<li>会写 SDC：<code>create_clock</code>、<code>set_input_delay</code>、<code>set_false_path</code>、<code>set_multicycle_path</code></li>
+<li>能读懂 WNS&#x2F;TNS、arrival&#x2F;required、clock skew</li>
+<li>知道哪些问题该回 RTL 改，哪些该在后端修</li>
+</ul>
+<h3 id="跨时钟域"><a href="#跨时钟域" class="headerlink" title="跨时钟域"></a>跨时钟域</h3><ul>
+<li>两级同步器、脉冲同步、握手、异步 FIFO</li>
+<li>格雷码指针、满&#x2F;空判断</li>
+<li>CDC 工具报告怎么读，waiver 怎么写</li>
+</ul>
+<h3 id="低功耗"><a href="#低功耗" class="headerlink" title="低功耗"></a>低功耗</h3><ul>
+<li>时钟门控、操作数隔离、电源门控</li>
+<li>isolation &#x2F; level shifter &#x2F; retention 的作用</li>
+<li>UPF 的基本结构和验证方法</li>
+</ul>
+<h3 id="验证"><a href="#验证" class="headerlink" title="验证"></a>验证</h3><ul>
+<li>SystemVerilog 断言（SVA）</li>
+<li>受约束随机测试</li>
+<li>功能覆盖率与代码覆盖率</li>
+<li>形式验证的基本概念（等价性、属性检查）</li>
+</ul>
+<h2 id="第四阶段：面向流片与求职"><a href="#第四阶段：面向流片与求职" class="headerlink" title="第四阶段：面向流片与求职"></a>第四阶段：面向流片与求职</h2><h3 id="项目怎么讲"><a href="#项目怎么讲" class="headerlink" title="项目怎么讲"></a>项目怎么讲</h3><p>面试官关心的不是你用了多少工具，而是：</p>
+<ul>
+<li>你为什么这样划分模块？</li>
+<li>关键路径在哪里？怎么优化？</li>
+<li>遇到过什么 bug？怎么定位的？</li>
+<li>如果频率提高 20%，你会改哪里？</li>
+<li>你的验证怎么证明“测全了”？</li>
+</ul>
+<p>准备一个<strong>能讲 15 分钟</strong>的项目，比列十个“参与过”的项目更有价值。</p>
+<h3 id="常见知识盲区"><a href="#常见知识盲区" class="headerlink" title="常见知识盲区"></a>常见知识盲区</h3><ul>
+<li>亚稳态的 MTBF 与同步级数的关系</li>
+<li>异步 FIFO 为什么用格雷码，深度怎么算</li>
+<li>setup 和 hold 分别在哪个 corner 检查</li>
+<li>时钟门控为什么不能用普通与门</li>
+<li>复位同步器的作用和实现</li>
+<li>扫描链对时序和面积的影响</li>
+<li>什么是 IR-drop，为什么峰值电流重要</li>
+</ul>
+<h2 id="学习资源怎么选"><a href="#学习资源怎么选" class="headerlink" title="学习资源怎么选"></a>学习资源怎么选</h2><table>
+<thead>
+<tr>
+<th>类型</th>
+<th>建议</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>教材</td>
+<td>《数字集成电路：电路、系统与设计》打基础；《CMOS超大规模集成电路设计》查漏补缺</td>
+</tr>
+<tr>
+<td>规范</td>
+<td>先读 AMBA AXI&#x2F;APB 的握手与响应规则，再读你项目用到的协议</td>
+</tr>
+<tr>
+<td>工具</td>
+<td>开源链路先跑通，再接触商用工具；理解概念比记菜单重要</td>
+</tr>
+<tr>
+<td>社区</td>
+<td>看开源 IP 的 RTL 和验证环境，比只看教程有效</td>
+</tr>
+<tr>
+<td>实践</td>
+<td>每学一个概念，写一个最小可仿真、可综合的例子</td>
+</tr>
+</tbody></table>
+<h2 id="如何判断自己真的学会了"><a href="#如何判断自己真的学会了" class="headerlink" title="如何判断自己真的学会了"></a>如何判断自己真的学会了</h2><p>不是“看过视频”，也不是“能背定义”，而是能独立回答：</p>
+<ul>
+<li>给我一个需求，我能画出微架构并说明取舍</li>
+<li>给我一段 RTL，我能指出可综合性、CDC、时序风险</li>
+<li>给我一份时序报告，我能定位关键路径并给出修复方案</li>
+<li>给我一个 bug，我能设计实验缩小范围，而不是随机改代码</li>
+</ul>
+<h2 id="最后"><a href="#最后" class="headerlink" title="最后"></a>最后</h2><p>数字 IC 是一个<strong>反馈很慢</strong>的行业：一次流片几个月，一个问题可能几百万。也正因为如此，严谨的工程习惯比聪明更重要。</p>
+<p>从一个小模块开始，把它做完整、做干净、讲清楚。你不需要一开始就懂整个芯片，但你需要知道<strong>自己负责的那一部分，为什么是对的</strong>。</p>
+]]></content>
+      <categories>
+        <category>学习路线</category>
+      </categories>
+      <tags>
+        <tag>入门</tag>
+        <tag>学习路线</tag>
+        <tag>求职</tag>
+      </tags>
+  </entry>
+  <entry>
     <title>数字IC设计全流程：从RTL到GDSII</title>
     <url>/2026/12/digital-ic-flow/</url>
     <content><![CDATA[<p>一行 <code>assign y = a &amp; b;</code> 到最终送去 foundry 的 GDSII，中间隔着一整条工具链和几十份报告。刚入行时最容易犯的错，是把流程当成“按顺序点工具”；真正决定项目成败的，是每个阶段<strong>输入是否干净、输出是否可验证</strong>。</p>
@@ -154,100 +289,6 @@
         <tag>综合</tag>
         <tag>PnR</tag>
         <tag>签核</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>跨时钟域（CDC）设计：同步器、握手与异步FIFO</title>
-    <url>/2026/11/clock-domain-crossing/</url>
-    <content><![CDATA[<p>只要设计里有两个不同源的时钟，就一定有跨时钟域路径。CDC 问题的可怕之处在于：<strong>仿真大概率是对的，硅片上偶尔是错的</strong>。而“偶尔”意味着复现困难、定位昂贵。</p>
-<p>这篇笔记整理 CDC 的成因、常用结构和约束方法，重点放在能直接落地的 RTL 模板。</p>
-<span id="more"></span>
-
-<h2 id="亚稳态：不是“没同步好”，而是物理规律"><a href="#亚稳态：不是“没同步好”，而是物理规律" class="headerlink" title="亚稳态：不是“没同步好”，而是物理规律"></a>亚稳态：不是“没同步好”，而是物理规律</h2><p>当触发器的 D 端在时钟沿附近的建立&#x2F;保持窗口内发生变化，输出可能进入一个既非 0 也非 1 的中间电平，并在一段时间后随机稳定到某一侧。这就是<strong>亚稳态（metastability）</strong>。</p>
-<p>关键结论：</p>
-<ul>
-<li>亚稳态<strong>无法被完全消除</strong>，只能把它的平均无故障时间（MTBF）提高到可接受的水平</li>
-<li>两级同步器能把 MTBF 从“几年一次”提升到“几千年一次”</li>
-<li>同步器只保证<strong>稳定</strong>，不保证<strong>数据不丢</strong>；多比特数据还会遇到<strong>一致性</strong>问题</li>
-</ul>
-<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">异步输入 ──► [FF1] ──► [FF2] ──► 同步后的信号</span><br><span class="line">              ▲        ▲</span><br><span class="line">             clk      clk        （同一目的时钟域）</span><br></pre></td></tr></table></figure>
-
-<h2 id="单比特电平同步器"><a href="#单比特电平同步器" class="headerlink" title="单比特电平同步器"></a>单比特电平同步器</h2><p>最基础的结构是两级（或三级）触发器串联：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module cdc_sync #(</span><br><span class="line">  parameter int STAGES = 2</span><br><span class="line">) (</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  input  logic d_async,</span><br><span class="line">  output logic q_sync</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [STAGES-1:0] sync_q;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_q &lt;= &#x27;0;</span><br><span class="line">    else             sync_q &lt;= &#123;sync_q[STAGES-2:0], d_async&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign q_sync = sync_q[STAGES-1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
-
-<p>要点：</p>
-<ul>
-<li><code>ASYNC_REG</code> 属性告诉综合&#x2F;布局工具把这几级触发器放在一起，减少布线延迟和亚稳态传播</li>
-<li>同步器<strong>只能同步单比特电平信号</strong>，且该信号在目的时钟域至少稳定若干个周期</li>
-<li>不要把同步器用在多比特总线上，也不要在同步器前加组合逻辑</li>
-</ul>
-<blockquote>
-<p>常见错误：把 <code>bus[7:0]</code> 的每一位分别打两拍，然后直接使用。由于各位的布线延迟不同，目的域可能采到一个“半新半旧”的值。这种错误在仿真里几乎看不出来。</p>
-</blockquote>
-<h2 id="脉冲同步：把单周期脉冲搬到另一个时钟域"><a href="#脉冲同步：把单周期脉冲搬到另一个时钟域" class="headerlink" title="脉冲同步：把单周期脉冲搬到另一个时钟域"></a>脉冲同步：把单周期脉冲搬到另一个时钟域</h2><p>如果源域给的是一个单周期脉冲，直接打两拍会丢失（目的时钟可能根本采不到）。常用做法是<strong>翻转同步（toggle synchronizer）</strong>：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module cdc_pulse_sync (</span><br><span class="line">  input  logic clk_src,</span><br><span class="line">  input  logic rst_src_n,</span><br><span class="line">  input  logic pulse_src,</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  output logic pulse_dst</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  // 源域：每个输入脉冲翻转一次</span><br><span class="line">  logic toggle_src;</span><br><span class="line">  always_ff @(posedge clk_src or negedge rst_src_n) begin</span><br><span class="line">    if (!rst_src_n)     toggle_src &lt;= 1&#x27;b0;</span><br><span class="line">    else if (pulse_src) toggle_src &lt;= ~toggle_src;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 目的域：两级同步后做边沿检测</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [2:0] sync_dst;</span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_dst &lt;= &#x27;0;</span><br><span class="line">    else             sync_dst &lt;= &#123;sync_dst[1:0], toggle_src&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign pulse_dst = sync_dst[2] ^ sync_dst[1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
-
-<p>限制：</p>
-<ul>
-<li>输入脉冲之间的间隔必须大于目的时钟域的同步延迟（通常 ≥ 2~3 个目的时钟周期）</li>
-<li>如果脉冲可能背靠背到来，需要加握手或 FIFO，而不是简单翻转</li>
-</ul>
-<h2 id="多比特数据：三种可靠结构"><a href="#多比特数据：三种可靠结构" class="headerlink" title="多比特数据：三种可靠结构"></a>多比特数据：三种可靠结构</h2><h3 id="1-握手（handshake）"><a href="#1-握手（handshake）" class="headerlink" title="1. 握手（handshake）"></a>1. 握手（handshake）</h3><p>源域把数据放稳，发 <code>req</code>；目的域同步 <code>req</code> 后采样数据，回 <code>ack</code>；源域同步 <code>ack</code> 后撤销 <code>req</code>。</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 源域（简化）</span><br><span class="line">logic        req_q;</span><br><span class="line">logic [31:0] data_q;</span><br><span class="line"></span><br><span class="line">always_ff @(posedge clk_src or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">    data_q &lt;= &#x27;0;</span><br><span class="line">  end else if (send &amp;&amp; !req_q) begin</span><br><span class="line">    data_q &lt;= payload;</span><br><span class="line">    req_q  &lt;= 1&#x27;b1;</span><br><span class="line">  end else if (ack_sync) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">  end</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
-
-<p>特点：</p>
-<ul>
-<li>数据在 <code>req</code> 有效期间保持稳定，目的域可以安全采样</li>
-<li>吞吐率受往返延迟限制，适合低频、控制类传输</li>
-<li>必须保证 <code>req</code>&#x2F;<code>ack</code> 各自经过同步器，且状态机不会死锁</li>
-</ul>
-<h3 id="2-异步-FIFO"><a href="#2-异步-FIFO" class="headerlink" title="2. 异步 FIFO"></a>2. 异步 FIFO</h3><p>这是高吞吐跨时钟域的标准答案：双端口存储器 + 格雷码读写指针 + 同步器。</p>
-<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">写域                              读域</span><br><span class="line">wptr (binary) ──► gray ──► [同步] ──► 读侧空判断</span><br><span class="line">wdata ─────────► RAM ──────────────► rdata</span><br><span class="line">                                  rptr (binary) ──► gray ──► [同步] ──► 写侧满判断</span><br></pre></td></tr></table></figure>
-
-<p>为什么用格雷码？因为相邻两个指针值只有 1 位变化，跨域同步时最多出现“旧值或新值”，不会出现多个位同时跳变导致的错误组合。</p>
-<p>一个最小的异步 FIFO 骨架：</p>
-<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module async_fifo #(</span><br><span class="line">  parameter int WIDTH = 32,</span><br><span class="line">  parameter int DEPTH = 16,               // 2 的幂</span><br><span class="line">  parameter int AW    = $clog2(DEPTH)</span><br><span class="line">) (</span><br><span class="line">  input  logic             wclk,</span><br><span class="line">  input  logic             wrst_n,</span><br><span class="line">  input  logic             winc,</span><br><span class="line">  input  logic [WIDTH-1:0] wdata,</span><br><span class="line">  output logic             wfull,</span><br><span class="line"></span><br><span class="line">  input  logic             rclk,</span><br><span class="line">  input  logic             rrst_n,</span><br><span class="line">  input  logic             rinc,</span><br><span class="line">  output logic [WIDTH-1:0] rdata,</span><br><span class="line">  output logic             rempty</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  localparam int PW = AW + 1;             // 多一位用于区分满/空</span><br><span class="line"></span><br><span class="line">  logic [WIDTH-1:0] mem [DEPTH];</span><br><span class="line">  logic [PW-1:0]    wbin, wgray, rbin, rgray;</span><br><span class="line">  logic [PW-1:0]    wgray_sync, rgray_sync;</span><br><span class="line"></span><br><span class="line">  // ---- 写域 ----</span><br><span class="line">  wire [PW-1:0] wbin_nxt  = wbin + (winc &amp; ~wfull);</span><br><span class="line">  wire [PW-1:0] wgray_nxt = (wbin_nxt &gt;&gt; 1) ^ wbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      wbin  &lt;= &#x27;0;</span><br><span class="line">      wgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wbin  &lt;= wbin_nxt;</span><br><span class="line">      wgray &lt;= wgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk) begin</span><br><span class="line">    if (winc &amp;&amp; !wfull) mem[wbin[AW-1:0]] &lt;= wdata;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 读指针同步到写域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] rgray_wsync1, rgray_wsync2;</span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      rgray_wsync1 &lt;= &#x27;0;</span><br><span class="line">      rgray_wsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rgray_wsync1 &lt;= rgray;</span><br><span class="line">      rgray_wsync2 &lt;= rgray_wsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 满：高两位相反，其余位相同</span><br><span class="line">  assign wfull = (wgray_nxt == &#123;~rgray_wsync2[PW-1:PW-2], rgray_wsync2[PW-3:0]&#125;);</span><br><span class="line"></span><br><span class="line">  // ---- 读域 ----</span><br><span class="line">  wire [PW-1:0] rbin_nxt  = rbin + (rinc &amp; ~rempty);</span><br><span class="line">  wire [PW-1:0] rgray_nxt = (rbin_nxt &gt;&gt; 1) ^ rbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      rbin  &lt;= &#x27;0;</span><br><span class="line">      rgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rbin  &lt;= rbin_nxt;</span><br><span class="line">      rgray &lt;= rgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign rdata  = mem[rbin[AW-1:0]];</span><br><span class="line"></span><br><span class="line">  // 写指针同步到读域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] wgray_rsync1, wgray_rsync2;</span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      wgray_rsync1 &lt;= &#x27;0;</span><br><span class="line">      wgray_rsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wgray_rsync1 &lt;= wgray;</span><br><span class="line">      wgray_rsync2 &lt;= wgray_rsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 空：读写格雷码完全相同</span><br><span class="line">  assign rempty = (rgray_nxt == wgray_rsync2);</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
-
-<p>这段代码为了篇幅做了简化，工程使用前至少还要确认：</p>
-<ul>
-<li>存储体是双端口 RAM，读写同地址行为已定义</li>
-<li>复位释放是同步的，且两个域可以独立复位</li>
-<li>满&#x2F;空判断使用的是<strong>下一拍</strong>指针，避免组合逻辑回环</li>
-<li>格雷码只在指针按顺序递增时成立，不能有跳转或回退</li>
-</ul>
-<h3 id="3-多比特-MUX-同步（recirculation-mux）"><a href="#3-多比特-MUX-同步（recirculation-mux）" class="headerlink" title="3. 多比特 MUX 同步（recirculation mux）"></a>3. 多比特 MUX 同步（recirculation mux）</h3><p>适用于“配置类”多比特数据：数据保持稳定，等同步后的选通信号到达再切换。结构上比 FIFO 简单，但吞吐率低、延迟大，不适合流式数据。</p>
-<h2 id="约束怎么写"><a href="#约束怎么写" class="headerlink" title="约束怎么写"></a>约束怎么写</h2><p>CDC 路径的约束目标不是“满足某个频率”，而是<strong>告诉工具这条路径不需要按单周期 timing 检查，同时限制布线延迟</strong>。</p>
-<figure class="highlight tcl"><table><tr><td class="code"><pre><span class="line"><span class="comment"># 慢速控制信号，两级同步，不按周期检查</span></span><br><span class="line">set_false_path -from [get_clocks clk_a] -to [get_clocks clk_b]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 多比特数据总线：限制最大延迟，避免位间偏斜过大</span></span><br><span class="line">set_max_delay <span class="number">2.0</span> -datapath_only \</span><br><span class="line">  -from [get_cells src_reg*] -to [get_cells dst_sync_reg*]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 异步 FIFO 的格雷码指针</span></span><br><span class="line">set_max_delay <span class="number">1.5</span> -datapath_only \</span><br><span class="line">  -from [get_clocks clk_w] -to [get_clocks clk_r]</span><br></pre></td></tr></table></figure>
-
-<p>原则：</p>
-<ul>
-<li>对<strong>同步器输入</strong>使用 <code>set_false_path</code>（或 <code>set_clock_groups -asynchronous</code>）</li>
-<li>对<strong>多比特数据</strong>使用 <code>set_max_delay -datapath_only</code>，而不是简单 false path</li>
-<li>同步器之间不要再插组合逻辑</li>
-<li>用 CDC 工具（SpyGlass CDC、Questa CDC、VC CDC）做结构检查，不要只靠 STA</li>
-</ul>
-<h2 id="CDC-检查清单"><a href="#CDC-检查清单" class="headerlink" title="CDC 检查清单"></a>CDC 检查清单</h2><ul>
-<li><input disabled="" type="checkbox"> 每个时钟域都有明确的时钟定义和频率</li>
-<li><input disabled="" type="checkbox"> 所有跨域单比特信号都经过 ≥ 2 级同步器</li>
-<li><input disabled="" type="checkbox"> 多比特数据没有逐位同步，使用了握手 &#x2F; FIFO &#x2F; MUX 同步</li>
-<li><input disabled="" type="checkbox"> 同步器使用 <code>ASYNC_REG</code>，布局时被约束在一起</li>
-<li><input disabled="" type="checkbox"> 跨域信号在源域保持稳定足够长时间</li>
-<li><input disabled="" type="checkbox"> 复位释放经过同步，且各域复位顺序有文档</li>
-<li><input disabled="" type="checkbox"> 异步 FIFO 的深度、格雷码、满&#x2F;空逻辑经过形式验证</li>
-<li><input disabled="" type="checkbox"> CDC 工具报告为零违例，每条 waiver 都有理由</li>
-<li><input disabled="" type="checkbox"> 跨域路径有对应的 SDC 约束，STA 中没有“意外通过”的路径</li>
-</ul>
-<p>CDC 做得好不好，往往不体现在功能仿真里，而体现在<strong>流片后的良率、偶发死机和无法复现的现场问题</strong>里。把同步器写规范、把约束写清楚，是性价比最高的一笔投入。</p>
-]]></content>
-      <categories>
-        <category>设计方法</category>
-        <category>CDC</category>
-      </categories>
-      <tags>
-        <tag>CDC</tag>
-        <tag>亚稳态</tag>
-        <tag>异步FIFO</tag>
-        <tag>Verilog</tag>
       </tags>
   </entry>
   <entry>
@@ -421,6 +462,100 @@
         <tag>UPF</tag>
         <tag>时钟门控</tag>
         <tag>DVFS</tag>
+      </tags>
+  </entry>
+  <entry>
+    <title>跨时钟域（CDC）设计：同步器、握手与异步FIFO</title>
+    <url>/2026/11/clock-domain-crossing/</url>
+    <content><![CDATA[<p>只要设计里有两个不同源的时钟，就一定有跨时钟域路径。CDC 问题的可怕之处在于：<strong>仿真大概率是对的，硅片上偶尔是错的</strong>。而“偶尔”意味着复现困难、定位昂贵。</p>
+<p>这篇笔记整理 CDC 的成因、常用结构和约束方法，重点放在能直接落地的 RTL 模板。</p>
+<span id="more"></span>
+
+<h2 id="亚稳态：不是“没同步好”，而是物理规律"><a href="#亚稳态：不是“没同步好”，而是物理规律" class="headerlink" title="亚稳态：不是“没同步好”，而是物理规律"></a>亚稳态：不是“没同步好”，而是物理规律</h2><p>当触发器的 D 端在时钟沿附近的建立&#x2F;保持窗口内发生变化，输出可能进入一个既非 0 也非 1 的中间电平，并在一段时间后随机稳定到某一侧。这就是<strong>亚稳态（metastability）</strong>。</p>
+<p>关键结论：</p>
+<ul>
+<li>亚稳态<strong>无法被完全消除</strong>，只能把它的平均无故障时间（MTBF）提高到可接受的水平</li>
+<li>两级同步器能把 MTBF 从“几年一次”提升到“几千年一次”</li>
+<li>同步器只保证<strong>稳定</strong>，不保证<strong>数据不丢</strong>；多比特数据还会遇到<strong>一致性</strong>问题</li>
+</ul>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">异步输入 ──► [FF1] ──► [FF2] ──► 同步后的信号</span><br><span class="line">              ▲        ▲</span><br><span class="line">             clk      clk        （同一目的时钟域）</span><br></pre></td></tr></table></figure>
+
+<h2 id="单比特电平同步器"><a href="#单比特电平同步器" class="headerlink" title="单比特电平同步器"></a>单比特电平同步器</h2><p>最基础的结构是两级（或三级）触发器串联：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module cdc_sync #(</span><br><span class="line">  parameter int STAGES = 2</span><br><span class="line">) (</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  input  logic d_async,</span><br><span class="line">  output logic q_sync</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [STAGES-1:0] sync_q;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_q &lt;= &#x27;0;</span><br><span class="line">    else             sync_q &lt;= &#123;sync_q[STAGES-2:0], d_async&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign q_sync = sync_q[STAGES-1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>要点：</p>
+<ul>
+<li><code>ASYNC_REG</code> 属性告诉综合&#x2F;布局工具把这几级触发器放在一起，减少布线延迟和亚稳态传播</li>
+<li>同步器<strong>只能同步单比特电平信号</strong>，且该信号在目的时钟域至少稳定若干个周期</li>
+<li>不要把同步器用在多比特总线上，也不要在同步器前加组合逻辑</li>
+</ul>
+<blockquote>
+<p>常见错误：把 <code>bus[7:0]</code> 的每一位分别打两拍，然后直接使用。由于各位的布线延迟不同，目的域可能采到一个“半新半旧”的值。这种错误在仿真里几乎看不出来。</p>
+</blockquote>
+<h2 id="脉冲同步：把单周期脉冲搬到另一个时钟域"><a href="#脉冲同步：把单周期脉冲搬到另一个时钟域" class="headerlink" title="脉冲同步：把单周期脉冲搬到另一个时钟域"></a>脉冲同步：把单周期脉冲搬到另一个时钟域</h2><p>如果源域给的是一个单周期脉冲，直接打两拍会丢失（目的时钟可能根本采不到）。常用做法是<strong>翻转同步（toggle synchronizer）</strong>：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module cdc_pulse_sync (</span><br><span class="line">  input  logic clk_src,</span><br><span class="line">  input  logic rst_src_n,</span><br><span class="line">  input  logic pulse_src,</span><br><span class="line">  input  logic clk_dst,</span><br><span class="line">  input  logic rst_dst_n,</span><br><span class="line">  output logic pulse_dst</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  // 源域：每个输入脉冲翻转一次</span><br><span class="line">  logic toggle_src;</span><br><span class="line">  always_ff @(posedge clk_src or negedge rst_src_n) begin</span><br><span class="line">    if (!rst_src_n)     toggle_src &lt;= 1&#x27;b0;</span><br><span class="line">    else if (pulse_src) toggle_src &lt;= ~toggle_src;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 目的域：两级同步后做边沿检测</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [2:0] sync_dst;</span><br><span class="line">  always_ff @(posedge clk_dst or negedge rst_dst_n) begin</span><br><span class="line">    if (!rst_dst_n) sync_dst &lt;= &#x27;0;</span><br><span class="line">    else             sync_dst &lt;= &#123;sync_dst[1:0], toggle_src&#125;;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign pulse_dst = sync_dst[2] ^ sync_dst[1];</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>限制：</p>
+<ul>
+<li>输入脉冲之间的间隔必须大于目的时钟域的同步延迟（通常 ≥ 2~3 个目的时钟周期）</li>
+<li>如果脉冲可能背靠背到来，需要加握手或 FIFO，而不是简单翻转</li>
+</ul>
+<h2 id="多比特数据：三种可靠结构"><a href="#多比特数据：三种可靠结构" class="headerlink" title="多比特数据：三种可靠结构"></a>多比特数据：三种可靠结构</h2><h3 id="1-握手（handshake）"><a href="#1-握手（handshake）" class="headerlink" title="1. 握手（handshake）"></a>1. 握手（handshake）</h3><p>源域把数据放稳，发 <code>req</code>；目的域同步 <code>req</code> 后采样数据，回 <code>ack</code>；源域同步 <code>ack</code> 后撤销 <code>req</code>。</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">// 源域（简化）</span><br><span class="line">logic        req_q;</span><br><span class="line">logic [31:0] data_q;</span><br><span class="line"></span><br><span class="line">always_ff @(posedge clk_src or negedge rst_n) begin</span><br><span class="line">  if (!rst_n) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">    data_q &lt;= &#x27;0;</span><br><span class="line">  end else if (send &amp;&amp; !req_q) begin</span><br><span class="line">    data_q &lt;= payload;</span><br><span class="line">    req_q  &lt;= 1&#x27;b1;</span><br><span class="line">  end else if (ack_sync) begin</span><br><span class="line">    req_q  &lt;= 1&#x27;b0;</span><br><span class="line">  end</span><br><span class="line">end</span><br></pre></td></tr></table></figure>
+
+<p>特点：</p>
+<ul>
+<li>数据在 <code>req</code> 有效期间保持稳定，目的域可以安全采样</li>
+<li>吞吐率受往返延迟限制，适合低频、控制类传输</li>
+<li>必须保证 <code>req</code>&#x2F;<code>ack</code> 各自经过同步器，且状态机不会死锁</li>
+</ul>
+<h3 id="2-异步-FIFO"><a href="#2-异步-FIFO" class="headerlink" title="2. 异步 FIFO"></a>2. 异步 FIFO</h3><p>这是高吞吐跨时钟域的标准答案：双端口存储器 + 格雷码读写指针 + 同步器。</p>
+<figure class="highlight text"><table><tr><td class="code"><pre><span class="line">写域                              读域</span><br><span class="line">wptr (binary) ──► gray ──► [同步] ──► 读侧空判断</span><br><span class="line">wdata ─────────► RAM ──────────────► rdata</span><br><span class="line">                                  rptr (binary) ──► gray ──► [同步] ──► 写侧满判断</span><br></pre></td></tr></table></figure>
+
+<p>为什么用格雷码？因为相邻两个指针值只有 1 位变化，跨域同步时最多出现“旧值或新值”，不会出现多个位同时跳变导致的错误组合。</p>
+<p>一个最小的异步 FIFO 骨架：</p>
+<figure class="highlight plaintext"><table><tr><td class="code"><pre><span class="line">module async_fifo #(</span><br><span class="line">  parameter int WIDTH = 32,</span><br><span class="line">  parameter int DEPTH = 16,               // 2 的幂</span><br><span class="line">  parameter int AW    = $clog2(DEPTH)</span><br><span class="line">) (</span><br><span class="line">  input  logic             wclk,</span><br><span class="line">  input  logic             wrst_n,</span><br><span class="line">  input  logic             winc,</span><br><span class="line">  input  logic [WIDTH-1:0] wdata,</span><br><span class="line">  output logic             wfull,</span><br><span class="line"></span><br><span class="line">  input  logic             rclk,</span><br><span class="line">  input  logic             rrst_n,</span><br><span class="line">  input  logic             rinc,</span><br><span class="line">  output logic [WIDTH-1:0] rdata,</span><br><span class="line">  output logic             rempty</span><br><span class="line">);</span><br><span class="line"></span><br><span class="line">  localparam int PW = AW + 1;             // 多一位用于区分满/空</span><br><span class="line"></span><br><span class="line">  logic [WIDTH-1:0] mem [DEPTH];</span><br><span class="line">  logic [PW-1:0]    wbin, wgray, rbin, rgray;</span><br><span class="line">  logic [PW-1:0]    wgray_sync, rgray_sync;</span><br><span class="line"></span><br><span class="line">  // ---- 写域 ----</span><br><span class="line">  wire [PW-1:0] wbin_nxt  = wbin + (winc &amp; ~wfull);</span><br><span class="line">  wire [PW-1:0] wgray_nxt = (wbin_nxt &gt;&gt; 1) ^ wbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      wbin  &lt;= &#x27;0;</span><br><span class="line">      wgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wbin  &lt;= wbin_nxt;</span><br><span class="line">      wgray &lt;= wgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge wclk) begin</span><br><span class="line">    if (winc &amp;&amp; !wfull) mem[wbin[AW-1:0]] &lt;= wdata;</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 读指针同步到写域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] rgray_wsync1, rgray_wsync2;</span><br><span class="line">  always_ff @(posedge wclk or negedge wrst_n) begin</span><br><span class="line">    if (!wrst_n) begin</span><br><span class="line">      rgray_wsync1 &lt;= &#x27;0;</span><br><span class="line">      rgray_wsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rgray_wsync1 &lt;= rgray;</span><br><span class="line">      rgray_wsync2 &lt;= rgray_wsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 满：高两位相反，其余位相同</span><br><span class="line">  assign wfull = (wgray_nxt == &#123;~rgray_wsync2[PW-1:PW-2], rgray_wsync2[PW-3:0]&#125;);</span><br><span class="line"></span><br><span class="line">  // ---- 读域 ----</span><br><span class="line">  wire [PW-1:0] rbin_nxt  = rbin + (rinc &amp; ~rempty);</span><br><span class="line">  wire [PW-1:0] rgray_nxt = (rbin_nxt &gt;&gt; 1) ^ rbin_nxt;</span><br><span class="line"></span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      rbin  &lt;= &#x27;0;</span><br><span class="line">      rgray &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      rbin  &lt;= rbin_nxt;</span><br><span class="line">      rgray &lt;= rgray_nxt;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  assign rdata  = mem[rbin[AW-1:0]];</span><br><span class="line"></span><br><span class="line">  // 写指针同步到读域（两级）</span><br><span class="line">  (* ASYNC_REG = &quot;TRUE&quot; *) logic [PW-1:0] wgray_rsync1, wgray_rsync2;</span><br><span class="line">  always_ff @(posedge rclk or negedge rrst_n) begin</span><br><span class="line">    if (!rrst_n) begin</span><br><span class="line">      wgray_rsync1 &lt;= &#x27;0;</span><br><span class="line">      wgray_rsync2 &lt;= &#x27;0;</span><br><span class="line">    end else begin</span><br><span class="line">      wgray_rsync1 &lt;= wgray;</span><br><span class="line">      wgray_rsync2 &lt;= wgray_rsync1;</span><br><span class="line">    end</span><br><span class="line">  end</span><br><span class="line"></span><br><span class="line">  // 空：读写格雷码完全相同</span><br><span class="line">  assign rempty = (rgray_nxt == wgray_rsync2);</span><br><span class="line"></span><br><span class="line">endmodule</span><br></pre></td></tr></table></figure>
+
+<p>这段代码为了篇幅做了简化，工程使用前至少还要确认：</p>
+<ul>
+<li>存储体是双端口 RAM，读写同地址行为已定义</li>
+<li>复位释放是同步的，且两个域可以独立复位</li>
+<li>满&#x2F;空判断使用的是<strong>下一拍</strong>指针，避免组合逻辑回环</li>
+<li>格雷码只在指针按顺序递增时成立，不能有跳转或回退</li>
+</ul>
+<h3 id="3-多比特-MUX-同步（recirculation-mux）"><a href="#3-多比特-MUX-同步（recirculation-mux）" class="headerlink" title="3. 多比特 MUX 同步（recirculation mux）"></a>3. 多比特 MUX 同步（recirculation mux）</h3><p>适用于“配置类”多比特数据：数据保持稳定，等同步后的选通信号到达再切换。结构上比 FIFO 简单，但吞吐率低、延迟大，不适合流式数据。</p>
+<h2 id="约束怎么写"><a href="#约束怎么写" class="headerlink" title="约束怎么写"></a>约束怎么写</h2><p>CDC 路径的约束目标不是“满足某个频率”，而是<strong>告诉工具这条路径不需要按单周期 timing 检查，同时限制布线延迟</strong>。</p>
+<figure class="highlight tcl"><table><tr><td class="code"><pre><span class="line"><span class="comment"># 慢速控制信号，两级同步，不按周期检查</span></span><br><span class="line">set_false_path -from [get_clocks clk_a] -to [get_clocks clk_b]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 多比特数据总线：限制最大延迟，避免位间偏斜过大</span></span><br><span class="line">set_max_delay <span class="number">2.0</span> -datapath_only \</span><br><span class="line">  -from [get_cells src_reg*] -to [get_cells dst_sync_reg*]</span><br><span class="line"></span><br><span class="line"><span class="comment"># 异步 FIFO 的格雷码指针</span></span><br><span class="line">set_max_delay <span class="number">1.5</span> -datapath_only \</span><br><span class="line">  -from [get_clocks clk_w] -to [get_clocks clk_r]</span><br></pre></td></tr></table></figure>
+
+<p>原则：</p>
+<ul>
+<li>对<strong>同步器输入</strong>使用 <code>set_false_path</code>（或 <code>set_clock_groups -asynchronous</code>）</li>
+<li>对<strong>多比特数据</strong>使用 <code>set_max_delay -datapath_only</code>，而不是简单 false path</li>
+<li>同步器之间不要再插组合逻辑</li>
+<li>用 CDC 工具（SpyGlass CDC、Questa CDC、VC CDC）做结构检查，不要只靠 STA</li>
+</ul>
+<h2 id="CDC-检查清单"><a href="#CDC-检查清单" class="headerlink" title="CDC 检查清单"></a>CDC 检查清单</h2><ul>
+<li><input disabled="" type="checkbox"> 每个时钟域都有明确的时钟定义和频率</li>
+<li><input disabled="" type="checkbox"> 所有跨域单比特信号都经过 ≥ 2 级同步器</li>
+<li><input disabled="" type="checkbox"> 多比特数据没有逐位同步，使用了握手 &#x2F; FIFO &#x2F; MUX 同步</li>
+<li><input disabled="" type="checkbox"> 同步器使用 <code>ASYNC_REG</code>，布局时被约束在一起</li>
+<li><input disabled="" type="checkbox"> 跨域信号在源域保持稳定足够长时间</li>
+<li><input disabled="" type="checkbox"> 复位释放经过同步，且各域复位顺序有文档</li>
+<li><input disabled="" type="checkbox"> 异步 FIFO 的深度、格雷码、满&#x2F;空逻辑经过形式验证</li>
+<li><input disabled="" type="checkbox"> CDC 工具报告为零违例，每条 waiver 都有理由</li>
+<li><input disabled="" type="checkbox"> 跨域路径有对应的 SDC 约束，STA 中没有“意外通过”的路径</li>
+</ul>
+<p>CDC 做得好不好，往往不体现在功能仿真里，而体现在<strong>流片后的良率、偶发死机和无法复现的现场问题</strong>里。把同步器写规范、把约束写清楚，是性价比最高的一笔投入。</p>
+]]></content>
+      <categories>
+        <category>设计方法</category>
+        <category>CDC</category>
+      </categories>
+      <tags>
+        <tag>CDC</tag>
+        <tag>亚稳态</tag>
+        <tag>异步FIFO</tag>
+        <tag>Verilog</tag>
       </tags>
   </entry>
   <entry>
@@ -623,141 +758,6 @@
         <tag>STA</tag>
         <tag>时序约束</tag>
         <tag>触发器</tag>
-      </tags>
-  </entry>
-  <entry>
-    <title>数字IC设计入门路线：从电路基础到第一个流片项目</title>
-    <url>/2026/10/ic-design-roadmap/</url>
-    <content><![CDATA[<p>网上关于“数字IC怎么入门”的信息不是太少，而是太杂：有人让你先刷完半本模电，有人让你直接上 UVM，还有人告诉你只要会背八股就能找工作。</p>
-<p>这篇笔记给出一条更可执行的路径，假设你有一点电路基础、会一门编程语言，目标是<strong>能独立完成一个小模块从 RTL 到时序收敛的全过程</strong>。</p>
-<span id="more"></span>
-
-<h2 id="先明确方向"><a href="#先明确方向" class="headerlink" title="先明确方向"></a>先明确方向</h2><p>“数字IC设计”内部差异很大，先选一个主攻方向，再补周边：</p>
-<ul>
-<li><strong>前端设计（RTL Design）</strong>：微架构、Verilog&#x2F;SystemVerilog、低功耗、CDC</li>
-<li><strong>功能验证（DV）</strong>：UVM、断言、覆盖率、形式验证</li>
-<li><strong>后端实现（PD）</strong>：综合、PnR、CTS、时序收敛、物理验证</li>
-<li><strong>DFT</strong>：扫描链、ATPG、MBIST、JTAG</li>
-<li><strong>时序&#x2F;签核</strong>：STA、功耗、IR-drop、封装协同</li>
-</ul>
-<p>入门阶段建议以<strong>前端设计</strong>为主线，因为它能把你对电路、协议、工具和时序的理解串起来；验证和后端可以在项目中顺带接触。</p>
-<h2 id="第一阶段：打好电路与工具基础（4-8-周）"><a href="#第一阶段：打好电路与工具基础（4-8-周）" class="headerlink" title="第一阶段：打好电路与工具基础（4~8 周）"></a>第一阶段：打好电路与工具基础（4~8 周）</h2><h3 id="必学内容"><a href="#必学内容" class="headerlink" title="必学内容"></a>必学内容</h3><ol>
-<li><strong>数字电路</strong>：组合逻辑、时序逻辑、触发器、亚稳态、时钟与复位</li>
-<li><strong>CMOS 基础</strong>：MOS 开关模型、传输门、动态&#x2F;静态功耗的来源</li>
-<li><strong>Verilog &#x2F; SystemVerilog</strong>：可综合子集、<code>always_ff</code> &#x2F; <code>always_comb</code>、参数化、状态机</li>
-<li><strong>Linux 与脚本</strong>：命令行、Makefile、Python 或 Tcl 基础</li>
-</ol>
-<h3 id="推荐做法"><a href="#推荐做法" class="headerlink" title="推荐做法"></a>推荐做法</h3><ul>
-<li>用 Verilog 手写并仿真：计数器、UART、SPI、FIFO、仲裁器</li>
-<li>每个模块都写 testbench，不依赖“看一眼波形觉得对”</li>
-<li>学会用 <code>gtkwave</code> &#x2F; Verdi 看波形，能定位到具体信号和周期</li>
-<li>装一套开源工具链（Icarus Verilog + Verilator + Yosys + OpenSTA），理解每一步在做什么</li>
-</ul>
-<blockquote>
-<p>不要一上来就啃 UVM。连 <code>valid/ready</code> 握手都没写清楚，学 UVM 只会记住语法，不会做验证。</p>
-</blockquote>
-<h2 id="第二阶段：完整走一遍前端流程（8-12-周）"><a href="#第二阶段：完整走一遍前端流程（8-12-周）" class="headerlink" title="第二阶段：完整走一遍前端流程（8~12 周）"></a>第二阶段：完整走一遍前端流程（8~12 周）</h2><p>选一个不大不小的项目，比如：</p>
-<ul>
-<li>带 FIFO 的 UART 收发器</li>
-<li>AXI-Lite 从设备 + 寄存器文件</li>
-<li>简单的 DMA 控制器</li>
-<li>图像行缓存 + 3x3 卷积加速器</li>
-<li>RISC-V 五级流水线的最小实现</li>
-</ul>
-<p>项目要求：</p>
-<ol>
-<li>有清晰的规格文档和框图</li>
-<li>RTL 通过 lint（Verilator <code>-Wall</code> 或 Verible）</li>
-<li>有自检查的 testbench 和覆盖率统计</li>
-<li>用 Yosys 综合到门级，跑 OpenSTA 看时序</li>
-<li>写一份 README，说明接口、时序、资源占用和已知限制</li>
-</ol>
-<p>这一步的目的不是“做出一个很酷的芯片”，而是<strong>建立完整的心智模型</strong>：RTL 怎么写、工具怎么读、时序报告怎么看、问题怎么定位。</p>
-<h2 id="第三阶段：补关键专项（持续）"><a href="#第三阶段：补关键专项（持续）" class="headerlink" title="第三阶段：补关键专项（持续）"></a>第三阶段：补关键专项（持续）</h2><h3 id="时序收敛"><a href="#时序收敛" class="headerlink" title="时序收敛"></a>时序收敛</h3><ul>
-<li>理解 setup&#x2F;hold 的不等式，而不是背定义</li>
-<li>会写 SDC：<code>create_clock</code>、<code>set_input_delay</code>、<code>set_false_path</code>、<code>set_multicycle_path</code></li>
-<li>能读懂 WNS&#x2F;TNS、arrival&#x2F;required、clock skew</li>
-<li>知道哪些问题该回 RTL 改，哪些该在后端修</li>
-</ul>
-<h3 id="跨时钟域"><a href="#跨时钟域" class="headerlink" title="跨时钟域"></a>跨时钟域</h3><ul>
-<li>两级同步器、脉冲同步、握手、异步 FIFO</li>
-<li>格雷码指针、满&#x2F;空判断</li>
-<li>CDC 工具报告怎么读，waiver 怎么写</li>
-</ul>
-<h3 id="低功耗"><a href="#低功耗" class="headerlink" title="低功耗"></a>低功耗</h3><ul>
-<li>时钟门控、操作数隔离、电源门控</li>
-<li>isolation &#x2F; level shifter &#x2F; retention 的作用</li>
-<li>UPF 的基本结构和验证方法</li>
-</ul>
-<h3 id="验证"><a href="#验证" class="headerlink" title="验证"></a>验证</h3><ul>
-<li>SystemVerilog 断言（SVA）</li>
-<li>受约束随机测试</li>
-<li>功能覆盖率与代码覆盖率</li>
-<li>形式验证的基本概念（等价性、属性检查）</li>
-</ul>
-<h2 id="第四阶段：面向流片与求职"><a href="#第四阶段：面向流片与求职" class="headerlink" title="第四阶段：面向流片与求职"></a>第四阶段：面向流片与求职</h2><h3 id="项目怎么讲"><a href="#项目怎么讲" class="headerlink" title="项目怎么讲"></a>项目怎么讲</h3><p>面试官关心的不是你用了多少工具，而是：</p>
-<ul>
-<li>你为什么这样划分模块？</li>
-<li>关键路径在哪里？怎么优化？</li>
-<li>遇到过什么 bug？怎么定位的？</li>
-<li>如果频率提高 20%，你会改哪里？</li>
-<li>你的验证怎么证明“测全了”？</li>
-</ul>
-<p>准备一个<strong>能讲 15 分钟</strong>的项目，比列十个“参与过”的项目更有价值。</p>
-<h3 id="常见知识盲区"><a href="#常见知识盲区" class="headerlink" title="常见知识盲区"></a>常见知识盲区</h3><ul>
-<li>亚稳态的 MTBF 与同步级数的关系</li>
-<li>异步 FIFO 为什么用格雷码，深度怎么算</li>
-<li>setup 和 hold 分别在哪个 corner 检查</li>
-<li>时钟门控为什么不能用普通与门</li>
-<li>复位同步器的作用和实现</li>
-<li>扫描链对时序和面积的影响</li>
-<li>什么是 IR-drop，为什么峰值电流重要</li>
-</ul>
-<h2 id="学习资源怎么选"><a href="#学习资源怎么选" class="headerlink" title="学习资源怎么选"></a>学习资源怎么选</h2><table>
-<thead>
-<tr>
-<th>类型</th>
-<th>建议</th>
-</tr>
-</thead>
-<tbody><tr>
-<td>教材</td>
-<td>《数字集成电路：电路、系统与设计》打基础；《CMOS超大规模集成电路设计》查漏补缺</td>
-</tr>
-<tr>
-<td>规范</td>
-<td>先读 AMBA AXI&#x2F;APB 的握手与响应规则，再读你项目用到的协议</td>
-</tr>
-<tr>
-<td>工具</td>
-<td>开源链路先跑通，再接触商用工具；理解概念比记菜单重要</td>
-</tr>
-<tr>
-<td>社区</td>
-<td>看开源 IP 的 RTL 和验证环境，比只看教程有效</td>
-</tr>
-<tr>
-<td>实践</td>
-<td>每学一个概念，写一个最小可仿真、可综合的例子</td>
-</tr>
-</tbody></table>
-<h2 id="如何判断自己真的学会了"><a href="#如何判断自己真的学会了" class="headerlink" title="如何判断自己真的学会了"></a>如何判断自己真的学会了</h2><p>不是“看过视频”，也不是“能背定义”，而是能独立回答：</p>
-<ul>
-<li>给我一个需求，我能画出微架构并说明取舍</li>
-<li>给我一段 RTL，我能指出可综合性、CDC、时序风险</li>
-<li>给我一份时序报告，我能定位关键路径并给出修复方案</li>
-<li>给我一个 bug，我能设计实验缩小范围，而不是随机改代码</li>
-</ul>
-<h2 id="最后"><a href="#最后" class="headerlink" title="最后"></a>最后</h2><p>数字 IC 是一个<strong>反馈很慢</strong>的行业：一次流片几个月，一个问题可能几百万。也正因为如此，严谨的工程习惯比聪明更重要。</p>
-<p>从一个小模块开始，把它做完整、做干净、讲清楚。你不需要一开始就懂整个芯片，但你需要知道<strong>自己负责的那一部分，为什么是对的</strong>。</p>
-]]></content>
-      <categories>
-        <category>学习路线</category>
-      </categories>
-      <tags>
-        <tag>入门</tag>
-        <tag>学习路线</tag>
-        <tag>求职</tag>
       </tags>
   </entry>
   <entry>
